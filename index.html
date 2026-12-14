@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Irrigaí protótipo</title>
+<meta name="claude:search" content="Protótipo de app de celular para projetar irrigação simples sobre a planta de um terreno. A pessoa desenha zonas, marca pontos com anotações, simula a sombra da casa e das árvores por data e hora e vê horas de sol, setores, tempo de rega e lista de material. Visual verde e azul, mapa no topo e controles abaixo, parecido com uma ferramenta de projeto de paisagismo.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f1,#0d1712);--ink:light-dark(#13221a,#e4eee7);--card:light-dark(#fff,#15241c);--line:light-dark(#d3ded5,#2a3c31);--muted:light-dark(#56685c,#9db1a3);--deep:#11382a;--water:#1479c4;--sun:#f2b705}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",sans-serif;line-height:1.05;margin:0}
+h2{font-size:26px;margin-bottom:10px}
+main{max-width:1240px;margin:0 auto;padding:0 16px 40px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+select,input[type=text],input[type=number],input[type=date]{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);width:100%}
+.muted{color:var(--muted);font-size:14px}
+section{margin-top:22px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--deep);color:#eaf5ee;padding:18px 16px 16px}
+header div{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+header h1{font-size:40px}
+header p{margin:0;color:#b9d6c4;font-size:15px}
+</style>
+<header><div><h1>Irrigaí</h1><p>Projeto de irrigação no celular: zonas, sombra, setores e material</p></div></header>
+
+<main>
+<style>
+.proj{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:end;margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.proj label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+.pb{display:flex;gap:8px;flex-wrap:wrap}
+.pb #pnew{background:var(--water);color:#fff;border-color:var(--water)}
+</style>
+<div class="proj">
+ <label>Projeto<select id="psel"></select></label>
+ <label>Nome do projeto / cliente<input type="text" id="pname"></label>
+ <div class="pb"><button id="pnew">Novo projeto</button><button id="pdel" class="del">Excluir projeto</button></div>
+</div>
+<style>
+.gps{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
+#gmap{height:min(62vh,540px);border-radius:10px;position:relative;background:#1d2a22}
+.cross{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;z-index:500;pointer-events:none}
+.gb{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.gb .pri{background:var(--water);color:#fff;border-color:var(--water)}
+.ginfo{margin-top:8px;font-size:15px}
+.gloc{display:flex;gap:8px;margin-top:8px}.gloc input{flex:1}
+</style>
+<div class="gps" id="gps" hidden>
+ <div id="gmap"><svg class="cross" viewBox="0 0 30 30"><path d="M15 2v10M15 18v10M2 15h10M18 15h10" stroke="#fff" stroke-width="4"/><path d="M15 2v10M15 18v10M2 15h10M18 15h10" stroke="#e0532f" stroke-width="2"/></svg></div>
+ <div class="ginfo" id="ginfo">Procurando o GPS…</div>
+ <div class="gb"><button class="pri" id="gHere">Marcar onde estou</button><button id="gCenter">Marcar na mira</button><button id="gUndo">Desfazer</button><button id="gClose">Fechar área</button><button id="gMe">Ir para mim</button></div>
+ <div class="gloc"><input type="text" id="gLoc" placeholder="Cole a localização do cliente (link ou -23.5, -46.6)"><button id="gGo">Ir</button></div>
+</div>
+<style>
+.mapwrap{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);margin-top:16px}
+@media(min-width:900px){.mapwrap{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
+.map{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
+svg#m{width:100%;height:auto;display:block;touch-action:manipulation;border-radius:8px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tools button[aria-pressed=true]{background:var(--water);color:#fff;border-color:var(--water)}
+.ctx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;min-height:44px}
+.ctx .muted{flex:1 1 200px}
+.chip[aria-pressed=true]{outline:3px solid var(--water)}
+.scale{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:6px}
+.scale i{flex:0 0 140px;height:10px;border-radius:5px;background:linear-gradient(90deg,#24456f,#6f8f6a,#f2b705)}
+.sunp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:12px;align-content:start}
+.sunp label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--sun)}
+.big{font-family:"Barlow Condensed",sans-serif;font-size:34px;line-height:1;color:var(--ink)}
+.sunfact{background:light-dark(#fff7dc,#2a2510);border-radius:10px;padding:10px 12px;font-size:15px}
+.tog{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink)!important;grid-template-columns:none!important}
+.tog input{width:24px;height:24px;accent-color:var(--sun)}
+</style>
+<div class="mapwrap">
+ <div class="map">
+  <svg id="m" viewBox="-1.5 -1.5 33 23.5" aria-label="Planta do terreno"></svg>
+  <div class="tools" id="tools">
+   <button data-t="ver" aria-pressed="true">Ver</button>
+   <button data-t="zona" aria-pressed="false">Desenhar zona</button>
+   <button data-t="ponto" aria-pressed="false">Marcar ponto</button>
+   <button data-t="arvore" aria-pressed="false">Pôr árvore</button>
+  </div>
+  <div class="ctx" id="ctx"></div>
+  <div class="scale" id="scale" hidden><span>Sombra o dia todo</span><i></i><span>12 h de sol</span></div>
+ </div>
+ <div class="sunp">
+  <div><div class="muted" id="sunWhen">Sol em</div><div class="big" id="hourBig">15:00</div></div>
+  <label>Hora do dia (hora solar)<input type="range" id="hour" min="5.5" max="18.5" step="0.25"></label>
+  <label>Mês do ano: <b id="monthName" style="color:var(--ink)"></b><input type="range" id="month" min="1" max="12" step="1"></label>
+  <div class="row2">
+   <label>Data<input type="date" id="date"></label>
+   <label>Latitude<input type="number" id="lat" step="0.1" min="-35" max="6"></label>
+  </div>
+  <div class="sunfact" id="sunfact"></div>
+  <label class="tog"><input type="checkbox" id="heat">Pintar horas de sol do dia</label>
+  <p class="muted" style="margin:0">Norte para cima. Exemplo de terreno de 30 × 20 m, já com casa, árvore e muro.</p>
+ </div>
+</div>
+
+<style>
+.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px}
+.c .top{display:flex;gap:8px;align-items:center}
+.c .top input{flex:1}
+.sw{flex:0 0 18px;height:18px;border-radius:5px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stats div{background:var(--bg);border-radius:8px;padding:6px 8px}
+.stats b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:22px;line-height:1.1}
+.stats span{font-size:13px;color:var(--muted)}
+.warn{font-size:14px;color:light-dark(#9a4b00,#ffb766)}
+.sides{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.sides>span{grid-column:1/-1}
+.sides label{display:grid;gap:2px;font-size:13px}
+.del{color:light-dark(#a3261b,#ff8a80)}
+.dot{flex:0 0 28px;height:28px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:600;font-size:14px}
+</style>
+<section>
+ <h2>Áreas de rega</h2>
+ <div class="c" style="margin-bottom:12px"><b>Adicionar área pelas medidas</b>
+  <div class="row2"><label class="muted">Comprimento (m)<input type="number" id="alen" step="0.1" min="0.5" inputmode="decimal"></label><label class="muted">Largura (m)<input type="number" id="awid" step="0.1" min="0.5" inputmode="decimal"></label></div>
+  <div class="row2"><label class="muted">Nome da área<input type="text" id="aname" placeholder="Ex.: Gramado da frente"></label><label class="muted">Uso<select id="auso"></select></label></div>
+  <label class="muted">Plantas<input type="text" id="aplant" placeholder="Ex.: grama esmeralda, buxinho, moreia"></label>
+  <button id="aadd">Adicionar área</button>
+  <span class="muted">Entra como retângulo. Depois, se a área for torta, corrija cada lado na medida certa.</span>
+ </div>
+ <div class="cards" id="zones"></div>
+</section>
+
+<section>
+ <h2>Marcações do local</h2>
+ <div class="cards" id="marks"></div>
+</section>
+
+<section>
+ <h2>Obstáculos que fazem sombra</h2>
+ <div class="cards" id="obs"></div>
+</section>
+
+<style>
+.net{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-bottom:12px}
+.net label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+td,th{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:14px;color:var(--muted);font-weight:500}
+td.n{text-align:right;font-weight:600;white-space:nowrap}
+.mhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.mhead h2{margin:0}
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin-bottom:12px}
+.tot div{background:var(--deep);color:#eaf5ee;border-radius:12px;padding:10px 12px}
+.tot b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:30px;line-height:1.05}
+.tot span{font-size:14px;color:#b9d6c4}
+</style>
+<section>
+ <div class="mhead"><h2>Setores e material</h2><button id="copy">Copiar lista</button></div>
+ <div class="net">
+  <label>Vazão disponível na água (m³/h)<input type="number" id="vazao" step="0.1" min="0.2"></label>
+  <label>Evapotranspiração do dia (mm)<input type="number" id="et0" step="0.5" min="1" max="10"></label>
+  <label>Tubulação<select id="pipe"><option value="pead">Tubo PEAD</option><option value="pemd">Tubo PEMD</option><option value="pvc">Cano PVC soldável</option></select></label>
+  <label>Sobra que se resolve esticando o espaçamento (%)<input type="number" id="tol" step="5" min="0" max="95"></label>
+ </div>
+ <div class="tot" id="tot"></div>
+ <table><thead><tr><th>Item</th><th style="text-align:right">Qtd.</th></tr></thead><tbody id="mat"></tbody></table>
+ <p class="muted">Números de pré-projeto: espaçamento cabeça a cabeça, vazões típicas de catálogo e tubo estimado. Confira com o fabricante antes de comprar.</p>
+</section>
+
+<style>
+.note{background:light-dark(#e6f1fa,#102433);border-radius:14px;padding:14px 16px;margin-top:22px}
+.note h2{font-size:22px}
+.note ul{margin:6px 0 0;padding-left:20px}
+</style>
+<div class="note">
+ <h2>O que muda no app de verdade</h2>
+ <ul>
+  <li>No lugar desta planta de exemplo entra o mapa de satélite, centrado onde você está pelo GPS.</li>
+  <li>Um botão baixa o mapa da área para usar no local sem sinal.</li>
+  <li>O norte e a latitude vêm do mapa sozinhos; aqui você ajusta a latitude à mão.</li>
+  <li>Fotos em cada marcação, e o projeto em PDF para mandar ao cliente.</li>
+ </ul>
+ <p class="muted" style="margin-bottom:0">Neste protótipo, os projetos ficam salvos só neste celular, neste navegador. Para guardar ou mandar para alguém, use “Copiar lista”, que copia as áreas, as plantas e o material.</p>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='terrarega-v1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=(v,d=1)=>Number(v).toLocaleString('pt-BR',{maximumFractionDigits:d});
+const EM={spauto:{n:'Spray: escolher o melhor bocal',g:'spray'},sp24:{n:'Spray bocal 2,4 m',g:'spray',r:2.4,q:.24},sp30:{n:'Spray bocal 3,0 m',g:'spray',r:3,q:.36},sp37:{n:'Spray bocal 3,7 m',g:'spray',r:3.7,q:.6},sp46:{n:'Spray bocal 4,6 m',g:'spray',r:4.6,q:.84},
+ mp:{n:'Bocal rotativo multijato 5 m',g:'rotativo',r:5,q:.3},ro7:{n:'Rotor 7 m',g:'rotor',r:7,q:.5},ro10:{n:'Rotor 10 m',g:'rotor',r:10,q:.9},ro14:{n:'Rotor 14 m',g:'rotor',r:14,q:2},
+ mic:{n:'Microaspersor 1,5 m',g:'micro',r:1.5,q:.04},got:{n:'Gotejo (linhas a cada 40 cm)',g:'gotejo'}};
+const GRP={spray:'Spray',rotativo:'Bocal rotativo',rotor:'Rotor',micro:'Microaspersão',gotejo:'Gotejo'};
+const BC={fixo:{n:'Bocais fixos 90°, 180°, 270°, 360°'},ajust:{n:'Bocal ajustável 0° a 360°'}};
+const OLD={spray:'spauto',rotor:'ro10',gotejo:'got'};
+const PIPE={pead:{n:'Tubo PEAD',c:'Conexões de compressão',d:[[20,16.6],[25,21],[32,27.2],[40,34],[50,42.6],[63,53.6]]},pemd:{n:'Tubo PEMD',c:'Conexões de compressão / espigão',d:[[16,13.6],[20,17],[25,21.4],[32,28],[40,35.2],[50,44]]},pvc:{n:'Cano PVC soldável',c:'Conexões soldáveis',d:[[20,17],[25,21.6],[32,27.8],[40,35.2],[50,44],[60,53.4]]}};
+function psize(f){const P=PIPE[S.cfg.pipe||'pead'],Q=f/3600;for(const[dn,id]of P.d){const v=Q/(Math.PI*(id/1000)**2/4);if(v<=1.5)return{dn,v}}const[dn,id]=P.d[P.d.length-1];return{dn,v:Q/(Math.PI*(id/1000)**2/4)}}
+const SB={pe:{n:'Com sobreposição (pé no pé)'},sem:{n:'Sem sobreposição'}};
+const USO={grama:{n:'Gramado',kc:.8},canteiro:{n:'Canteiro / arbustos',kc:.5},forracao:{n:'Forração',kc:.6},horta:{n:'Horta',kc:1},pomar:{n:'Pomar / árvores',kc:.7}};
+const CAT={torneira:{n:'Torneira / água',c:'#1479c4',l:'T'},eletrica:{n:'Ponto elétrico',c:'#7446c8',l:'E'},sombra:{n:'Sombra observada',c:'#34485c',l:'S'},solo:{n:'Observação',c:'#a2622a',l:'N'}};
+const ZC=['#1479c4','#e0532f','#7446c8','#0f9d8a','#c48a00','#c2407a'];
+const d=new Date();
+const today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const sample=()=>({cfg:{lat:-23.5,date:today,hour:15,vazao:2,et0:5,heat:false},
+ obs:[{id:'o1',kind:'casa',nome:'Casa',h:6,pts:[[3,2],[14,2],[14,10],[3,10]]},{id:'o2',kind:'arvore',nome:'Árvore (sibipiruna)',h:8,c:[23,5],r:2.5},{id:'o3',kind:'muro',nome:'Muro oeste',h:2.2,pts:[[0,0],[.3,0],[.3,20],[0,20]]}],
+ zones:[{id:'z1',name:'Gramado da frente',uso:'grama',em:'spauto',bc:'fixo',sb:'pe',pts:[[16,11],[29,11],[29,19],[16,19]]},{id:'z2',name:'Canteiro lateral',uso:'canteiro',em:'got',bc:'fixo',sb:'pe',pts:[[1,12],[12,12],[12,15],[1,15]]},{id:'z3',name:'Gramado do fundo',uso:'grama',em:'ro7',bc:'fixo',sb:'pe',pts:[[16.5,.8],[29,.8],[29,9.5],[16.5,9.5]]}],
+ marks:[{id:'m1',x:14.8,y:11.2,cat:'torneira',note:'Torneira, medi 2 m³/h'},{id:'m2',x:20.5,y:8.6,cat:'sombra',note:'Sombra da árvore no fim da tarde'},{id:'m3',x:6,y:16.5,cat:'solo',note:'Solo argiloso, encharca'}]});
+let S;
+let PR;try{PR=JSON.parse(localStorage.getItem('irrigai-v2'))}catch(e){}
+if(!PR||!PR.list||!PR.list.length){let old;try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}const ex=old&&old.cfg?old:sample();ex.id='p1';ex.name='Exemplo';ex.lot=true;PR={cur:'p1',list:[ex]}}
+PR.list.forEach(P=>{P.zones.forEach(z=>{if(OLD[z.em])z.em=OLD[z.em];if(!EM[z.em])z.em='spauto';if(!z.bc)z.bc='fixo';if(!z.sb)z.sb='pe';if(!USO[z.uso])z.uso='grama'})});
+S=PR.list.find(p=>p.id===PR.cur)||PR.list[0];
+const save=()=>{try{localStorage.setItem('irrigai-v2',JSON.stringify(PR))}catch(e){}};
+let tool='ver',draft=[],cat='torneira',sel=null;
+
+/* sol */
+const R=Math.PI/180;const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function sun(h){const[Y,M,D]=S.cfg.date.split('-').map(Number);const n=Math.round((Date.UTC(Y,M-1,D)-Date.UTC(Y,0,0))/864e5);
+ const dec=23.44*Math.sin(R*360/365*(284+n))*R,p=S.cfg.lat*R,H=15*(h-12)*R;
+ const alt=Math.asin(Math.sin(p)*Math.sin(dec)+Math.cos(p)*Math.cos(dec)*Math.cos(H))/R;
+ const az=(Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(p)-Math.tan(dec)*Math.cos(p))/R+540)%360;
+ return{alt,az}}
+const DIR=['norte','norte-nordeste','nordeste','leste-nordeste','leste','leste-sudeste','sudeste','sul-sudeste','sul','sul-sudoeste','sudoeste','oeste-sudoeste','oeste','oeste-noroeste','noroeste','norte-noroeste'];
+const base=o=>o.kind==='arvore'?Array.from({length:14},(_,i)=>[o.c[0]+o.r*Math.cos(i/14*2*Math.PI),o.c[1]+o.r*Math.sin(i/14*2*Math.PI)]):o.pts;
+function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const L=[],U=[];
+ for(const p of P){while(L.length>1&&cr(L[L.length-2],L[L.length-1],p)<=0)L.pop();L.push(p)}
+ for(const p of P.reverse()){while(U.length>1&&cr(U[U.length-2],U[U.length-1],p)<=0)U.pop();U.push(p)}
+ return L.slice(0,-1).concat(U.slice(0,-1))}
+function shadows(s){if(s.alt<=1)return null;return S.obs.map(o=>{const L=Math.min(o.h/Math.tan(s.alt*R),80),dx=-L*Math.sin(s.az*R),dy=L*Math.cos(s.az*R),b=base(o);return hull(b.concat(b.map(p=>[p[0]+dx,p[1]+dy])))})}
+function inP(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[a,b]=P[i],[e,f]=P[j];if((b>y)!==(f>y)&&x<(e-a)*(y-b)/(f-b)+a)c=!c}return c}
+const inObs=(x,y)=>S.obs.some(o=>o.kind==='arvore'?Math.hypot(x-o.c[0],y-o.c[1])<o.r:inP(x,y,o.pts));
+let day=null,dayKey='';
+function dayTable(){const k=S.cfg.date+S.cfg.lat+JSON.stringify(S.obs);if(k===dayKey)return day;dayKey=k;day=[];
+ for(let t=5;t<=19;t+=.5){const s=sun(t);if(s.alt>3)day.push(shadows(s))}return day}
+const sunH=(x,y)=>dayTable().reduce((a,P)=>a+(P.some(p=>inP(x,y,p))?0:.5),0);
+
+/* geometria das zonas */
+const area=P=>Math.abs(P.reduce((a,p,i)=>{const q=P[(i+1)%P.length];return a+p[0]*q[1]-q[0]*p[1]},0))/2;
+const cen=P=>[P.reduce((a,p)=>a+p[0],0)/P.length,P.reduce((a,p)=>a+p[1],0)/P.length];
+function zoneSun(z){const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);let t=0,n=0;
+ for(let x=Math.floor(Math.min(...xs))+.5;x<Math.max(...xs);x++)for(let y=Math.floor(Math.min(...ys))+.5;y<Math.max(...ys);y++)if(inP(x,y,z.pts)&&!inObs(x,y)){t+=sunH(x,y);n++}
+ if(!n){const c=cen(z.pts);return sunH(c[0],c[1])}return t/n}
+const spc=(z,e)=>e.r*(z.sb==='sem'?1.4:1);
+function pick(z){if(z.em!=='spauto')return EM[z.em];const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);
+ const ms=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));let best=null;
+ for(const k of['sp24','sp30','sp37','sp46']){const e=EM[k];if(e.r>Math.max(ms,2.4))continue;const n=heads(z,e).length;if(!best||n<=best.n)best={e,n}}return best.e}
+function heads(z,e){if(e.g==='gotejo')return[];const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]),s=spc(z,e);
+ const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ const tol=S.cfg.tol??.8,span=L=>{const v=L/s,b=Math.floor(v),f=v-b;return b===0?1:(f<.001||f<=tol)?b:b+1};
+ const nx=span(x1-x0)+1,ny=span(y1-y0)+1,c=cen(z.pts);
+ const ok=(x,y)=>{const dx=c[0]-x,dy=c[1]-y,l=Math.hypot(dx,dy)||1;return inP(x+dx/l*.15,y+dy/l*.15,z.pts)&&!inObs(x,y)};
+ const G=[];for(let i=0;i<nx;i++){G[i]=[];for(let j=0;j<ny;j++){const x=x0+(x1-x0)*i/(nx-1),y=y0+(y1-y0)*j/(ny-1);G[i][j]=ok(x,y)?[x,y]:null}}
+ const has=(i,j)=>i>=0&&j>=0&&i<nx&&j<ny&&!!G[i][j],out=[];
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){if(!G[i][j])continue;const N=[[1,0],[-1,0],[0,1],[0,-1]].filter(([a,b])=>has(i+a,j+b));let arc;
+  if(N.length===4)arc=[[1,1],[1,-1],[-1,1],[-1,-1]].some(([a,b])=>!has(i+a,j+b))?270:360;
+  else if(N.length===3)arc=180;else if(N.length===2)arc=(N[0][0]+N[1][0]===0&&N[0][1]+N[1][1]===0)?180:90;else arc=N.length?180:360;
+  const vx=N.reduce((s,n)=>s+n[0],0),vy=N.reduce((s,n)=>s+n[1],0);out.push({x:G[i][j][0],y:G[i][j][1],arc,dir:Math.atan2(vy,vx)})}
+ const r=out.length?out:[{x:c[0],y:c[1],arc:360,dir:0}];r.sx=Math.max((x1-x0)/(nx-1),.5);r.sy=Math.max((y1-y0)/(ny-1),.5);return r}
+function calc(z){const A=area(z.pts),h=zoneSun(z),e=pick(z),xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);
+ const minSide=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+ let n=0,flow,pr,tubo=0,gm=0,warn='',hs=[],arcs={};
+ if(e.g==='gotejo'){gm=A/.4;const g=gm/.3;flow=g*2/1000;pr=flow*1000/A}
+ else{hs=heads(z,e);n=hs.length;hs.forEach(k=>arcs[k.arc]=(arcs[k.arc]||0)+1);flow=hs.reduce((s,k)=>s+e.q*k.arc/360,0);const sp=(hs.sx+hs.sy)/2;pr=e.q/(hs.sx*hs.sy)*1000;tubo=n*sp*1.1;  if(minSide<e.r*.8&&z.em!=='spauto')warn='Área estreita para este emissor: vai molhar fora. Prefira um raio menor ou gotejo.'}
+ const fs=h>=6?1:h>=3?.75:.5,lam=S.cfg.et0*USO[z.uso].kc*fs,set=Math.max(1,Math.ceil(flow/S.cfg.vazao));
+ const cls=h>=6?'Sol pleno':h>=3?'Meia-sombra':'Sombra';
+ const sf=flow/set,rows=e.g==='gotejo'?1:new Set(hs.map(k=>k.y.toFixed(1))).size,main=psize(sf),lat=psize(e.g==='gotejo'?sf:Math.min(sf,flow/Math.max(1,rows)));
+ const tq=S.marks.find(m=>m.cat==='torneira'),cz=cen(z.pts),mainL=tq?Math.abs(tq.x-cz[0])+Math.abs(tq.y-cz[1]):10;
+ if(e.g==='gotejo')tubo=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+ if(z.sb==='sem'&&e.g!=='gotejo')warn=(warn?warn+' ':'')+'Sem sobreposição a água cai desigual: mais perto do aspersor, menos na divisa.';
+ return{A,h,cls,n,flow,pr,tubo,gm,set,lam,min:lam/pr*60,warn,hs,arcs,e,sx:hs.sx,sy:hs.sy,main,lat,mainL}}
+
+/* mapa */
+const svg=$('#m');
+let BB=[0,0,30,20];
+function draw(){const s=sun(S.cfg.hour),sh=shadows(s);let o='';
+ const all=[[0,0],S.lot?[30,20]:[20,15],...S.zones.flatMap(z=>z.pts),...S.marks.map(m=>[m.x,m.y]),...S.obs.flatMap(b=>b.kind==='arvore'?[[b.c[0]-b.r,b.c[1]-b.r],[b.c[0]+b.r,b.c[1]+b.r]]:b.pts)];
+ BB=[Math.min(...all.map(p=>p[0])),Math.min(...all.map(p=>p[1])),Math.max(...all.map(p=>p[0])),Math.max(...all.map(p=>p[1]))];
+ const[X0,Y0,X1,Y1]=BB,k=Math.max(1,Math.max(X1-X0,Y1-Y0)/30),f=v=>(v*k).toFixed(2),pd=1.5*k;
+ svg.setAttribute('viewBox',`${X0-pd} ${Y0-pd} ${X1-X0+2*pd} ${Y1-Y0+2*pd+.5*k}`);
+ o+=`<rect x="${X0-pd}" y="${Y0-pd}" width="${X1-X0+2*pd}" height="${Y1-Y0+2*pd+.5*k}" fill="${S.lot?'#cfd9c7':'#a9c79a'}"/>`;
+ if(S.lot)o+='<rect x="0" y="0" width="30" height="20" fill="#8fbf6a" stroke="#4d6b3a" stroke-width=".12"/>';
+ const gs=k>3?20:k>1.5?10:5;for(let i=Math.ceil(X0/gs)*gs;i<=X1;i+=gs)o+=`<line x1="${i}" y1="${Y0}" x2="${i}" y2="${Y1}" stroke="#ffffff" stroke-opacity=".3" stroke-width="${f(.05)}"/>`;
+ for(let i=Math.ceil(Y0/gs)*gs;i<=Y1;i+=gs)o+=`<line x1="${X0}" y1="${i}" x2="${X1}" y2="${i}" stroke="#ffffff" stroke-opacity=".3" stroke-width="${f(.05)}"/>`;
+ if(S.cfg.heat){const cs=Math.max(1,Math.ceil(Math.max(X1-X0,Y1-Y0)/40));for(let x=Math.floor(X0);x<X1;x+=cs)for(let y=Math.floor(Y0);y<Y1;y+=cs){const t=Math.min(sunH(x+cs/2,y+cs/2)/12,1),c=t<.5?mix([36,69,111],[111,143,106],t*2):mix([111,143,106],[242,183,5],(t-.5)*2);o+=`<rect x="${x}" y="${y}" width="${cs+.02}" height="${cs+.02}" fill="rgb(${c})" fill-opacity=".8"/>`}}
+ S.zones.forEach((z,i)=>{const c=ZC[i%ZC.length];o+=`<polygon data-z="${z.id}" points="${z.pts.join(' ')}" fill="${c}" fill-opacity="${sel===z.id?.45:.25}" stroke="${c}" stroke-width="${f(sel===z.id?.25:.14)}" stroke-linejoin="round"/>`});
+ if(sh&&!S.cfg.heat)sh.forEach(p=>o+=`<polygon points="${p.join(' ')}" fill="#0b1a12" fill-opacity=".35" pointer-events="none"/>`);
+ S.obs.forEach(b=>{if(b.kind==='arvore')o+=`<circle cx="${b.c[0]}" cy="${b.c[1]}" r="${b.r}" fill="#2f6b2a" stroke="#1d4a1a" stroke-width="${f(.12)}"/><circle cx="${b.c[0]}" cy="${b.c[1]}" r="${f(.35)}" fill="#6b4423"/>`;
+  else o+=`<polygon points="${b.pts.join(' ')}" fill="${b.kind==='casa'?'#e9e2d4':'#9a9a92'}" stroke="#5d5a52" stroke-width="${f(.12)}"/>`});
+ S.obs.filter(b=>b.kind==='casa').forEach(b=>{const c=cen(b.pts);o+=`<text x="${c[0]}" y="${c[1]+.4*k}" text-anchor="middle" font-size="${f(1.2)}" fill="#5d5a52" font-family="Barlow">${esc(b.nome)}</text>`});
+ S.zones.forEach(z=>{const c=cen(z.pts);z.pts.forEach((p,i)=>{const q=z.pts[(i+1)%z.pts.length],mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2,dx=mx-c[0],dy=my-c[1],l=Math.hypot(dx,dy)||1;
+  o+=`<text x="${(mx+dx/l*.55*k).toFixed(2)}" y="${(my+dy/l*.55*k+.25*k).toFixed(2)}" text-anchor="middle" font-size="${f(.72)}" font-weight="600" fill="#0d1a12" stroke="#ffffff" stroke-width="${f(.18)}" paint-order="stroke" pointer-events="none" font-family="Barlow">${fmt(Math.hypot(q[0]-p[0],q[1]-p[1]),1)} m</text>`});o+=`<text x="${c[0]}" y="${c[1]}" text-anchor="middle" font-size="${f(.95)}" font-weight="600" fill="#0d1a12" pointer-events="none" font-family="Barlow">${esc(z.name)}</text><text x="${c[0]}" y="${c[1]+1.1*k}" text-anchor="middle" font-size="${f(.8)}" fill="#0d1a12" pointer-events="none" font-family="Barlow">${fmt(area(z.pts),0)} m²</text>`});
+ S.zones.forEach((z,i)=>{const e=pick(z),c=ZC[i%ZC.length];heads(z,e).forEach(h0=>{const q=Math.min(.55*k,e.r*.35||1);
+  if(h0.arc===360){o+=`<circle cx="${h0.x}" cy="${h0.y}" r="${q}" fill="${c}" stroke="#fff" stroke-width="${f(.1)}" pointer-events="none"/>`;return}
+  const h=h0.arc/360*Math.PI,a1=h0.dir-h,a2=h0.dir+h,p=a=>(h0.x+q*Math.cos(a)).toFixed(2)+' '+(h0.y+q*Math.sin(a)).toFixed(2);
+  o+=`<path d="M${h0.x} ${h0.y}L${p(a1)}A${q} ${q} 0 ${h0.arc>180?1:0} 1 ${p(a2)}Z" fill="${c}" stroke="#fff" stroke-width="${f(.1)}" pointer-events="none"/>`})});
+ S.marks.forEach(m=>{const c=CAT[m.cat];o+=`<g pointer-events="none"><circle cx="${m.x}" cy="${m.y}" r="${f(.7)}" fill="${c.c}" stroke="#fff" stroke-width="${f(.15)}"/><text x="${m.x}" y="${m.y+.32*k}" text-anchor="middle" font-size="${f(.85)}" font-weight="600" fill="#fff" font-family="Barlow">${c.l}</text></g>`});
+ if(draft.length){o+=`<polyline points="${draft.join(' ')}" fill="none" stroke="#1479c4" stroke-width="${f(.18)}" stroke-dasharray="${f(.5)} ${f(.3)}"/>`;draft.forEach(p=>o+=`<circle cx="${p[0]}" cy="${p[1]}" r="${f(.35)}" fill="#1479c4"/>`)}
+ o+=`<g transform="translate(${X1+1*k} ${Y0+1.2*k}) scale(${k})"><path d="M0 -1 L.55 .7 L0 .35 L-.55 .7Z" fill="#11382a"/><text y="1.75" text-anchor="middle" font-size=".9" fill="#11382a" font-family="Barlow" font-weight="600">N</text></g>`;
+ o+=`<g transform="translate(${X0} ${Y1+1.1*k})"><rect width="${gs}" height="${f(.25)}" fill="#11382a"/><text x="${gs+.4*k}" y="${f(.45)}" font-size="${f(.85)}" fill="#11382a" font-family="Barlow">${gs} m</text></g>`;
+ if(!S.zones.length&&!S.obs.length)o+=`<text x="${(X0+X1)/2}" y="${(Y0+Y1)/2}" text-anchor="middle" font-size="${f(1)}" fill="#11382a" font-family="Barlow">Adicione uma área pelas medidas, lá embaixo,</text><text x="${(X0+X1)/2}" y="${(Y0+Y1)/2+1.4*k}" text-anchor="middle" font-size="${f(1)}" fill="#11382a" font-family="Barlow">ou use “Desenhar zona”</text>`;
+ if(sh){const a=s.az*R,W=(X1-X0)/2,Hh=(Y1-Y0)/2,x=X0+W+(W+2*k)*Math.sin(a),y=Y0+Hh-(Hh+2*k)*Math.cos(a),cx=Math.max(X0-.8*k,Math.min(X1+.8*k,x)),cy=Math.max(Y0-.8*k,Math.min(Y1+.8*k,y));o+=`<circle cx="${cx}" cy="${cy}" r="${f(.7)}" fill="#f2b705" stroke="#fff" stroke-width="${f(.12)}"/>`}
+ svg.innerHTML=o;
+ $('#sunWhen').textContent='Sol em '+MES[+S.cfg.date.slice(5,7)-1]+', às';$('#monthName').textContent=MES[+S.cfg.date.slice(5,7)-1];$('#hourBig').textContent=String(Math.floor(S.cfg.hour)).padStart(2,'0')+':'+String(Math.round(S.cfg.hour%1*60)).padStart(2,'0');
+ const casa=S.obs.find(b=>b.kind==='casa'),tall=casa||S.obs[0];
+ $('#sunfact').textContent=sh?`Sol a ${fmt(s.alt,0)}° de altura, vindo do ${DIR[Math.round(s.az/22.5)%16]}.`+(tall?` ${tall.nome} (${fmt(tall.h,1)} m) faz sombra de ${fmt(Math.min(tall.h/Math.tan(s.alt*R),80),1)} m.`:' Cada metro de altura faz '+fmt(Math.min(1/Math.tan(s.alt*R),80),1)+' m de sombra.'):'O sol está abaixo do horizonte neste horário.';
+ $('#scale').hidden=!S.cfg.heat}
+const mix=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',');
+
+function pt(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return[+q.x.toFixed(2),+q.y.toFixed(2)]}
+svg.addEventListener('click',e=>{const[x,y]=pt(e);
+ if(tool==='ver'){const g=e.target.closest('[data-z]');sel=g?g.dataset.z:null;draw();if(sel)document.querySelector(`.c[data-z="${sel}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+ if(x<BB[0]-1||y<BB[1]-1||x>BB[2]+1||y>BB[3]+1)return;
+ if(tool==='zona'){draft.push([x,y]);draw();ctx();}
+ else if(tool==='ponto'){S.marks.push({id:'m'+Date.now(),x,y,cat,note:''});commit()}
+ else if(tool==='arvore'){S.obs.push({id:'o'+Date.now(),kind:'arvore',nome:'Árvore',h:6,c:[x,y],r:2});commit()}});
+
+function ctx(){const c=$('#ctx');
+ if(tool==='ver')c.innerHTML='<span class="muted">Toque numa zona para ver os números dela. Mova a hora ao lado para ver a sombra andar.</span>';
+ if(tool==='zona')c.innerHTML=`<span class="muted">Toque nos cantos da área. ${draft.length} ponto(s).</span><button id="undo">Desfazer ponto</button><button id="done" ${draft.length<3?'disabled':''}>Concluir zona</button>`;
+ if(tool==='ponto')c.innerHTML=Object.entries(CAT).map(([k,v])=>`<button class="chip" data-cat="${k}" aria-pressed="${k===cat}">${v.n}</button>`).join('');
+ if(tool==='arvore')c.innerHTML='<span class="muted">Toque onde está a árvore. Depois ajuste a altura dela na lista de obstáculos.</span>'}
+$('#ctx').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id==='undo'){draft.pop();draw();ctx()}
+ if(b.id==='done'){S.zones.push({id:'z'+Date.now(),name:'Zona '+(S.zones.length+1),uso:'grama',em:'spray',pts:draft});draft=[];commit();ctx()}
+ if(b.dataset.cat){cat=b.dataset.cat;ctx()}});
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tool=b.dataset.t;draft=[];
+ document.querySelectorAll('#tools button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw();ctx()});
+
+/* listas */
+const opt=(o,v)=>Object.entries(o).map(([k,x])=>`<option value="${k}" ${k===v?'selected':''}>${x.n}</option>`).join('');
+function lists(){
+ $('#zones').innerHTML=S.zones.length?S.zones.map((z,i)=>`<div class="c" data-z="${z.id}"><div class="top"><span class="sw" style="background:${ZC[i%ZC.length]}"></span><input type="text" data-f="name" value="${esc(z.name)}" aria-label="Nome da área"></div>
+  <input type="text" data-f="plantas" value="${esc(z.plantas||'')}" placeholder="Plantas desta área" aria-label="Plantas">
+  <div class="row2"><select data-f="uso" aria-label="Uso">${opt(USO,z.uso)}</select><select data-f="em" aria-label="Emissor">${Object.entries(GRP).map(([g,gn])=>`<optgroup label="${gn}">${Object.entries(EM).filter(([,x])=>x.g===g).map(([k,x])=>`<option value="${k}" ${k===z.em?'selected':''}>${x.n}</option>`).join('')}</optgroup>`).join('')}</select></div>
+  ${EM[z.em].g==='gotejo'?'':`<div class="row2">${EM[z.em].g==='rotor'?'<span class="muted" style="align-self:center">Rotor: arco ajustável</span>':`<select data-f="bc" aria-label="Bocal">${opt(BC,z.bc)}</select>`}<select data-f="sb" aria-label="Sobreposição">${opt(SB,z.sb)}</select></div>`}
+  <div class="sides"><span class="muted">Medidas dos lados (m)</span>${z.pts.map((p,j)=>{const q=z.pts[(j+1)%z.pts.length];return`<label class="muted">Lado ${j+1}<input type="number" step="0.1" min="0.5" data-side="${j}" value="${Math.hypot(q[0]-p[0],q[1]-p[1]).toFixed(1)}"></label>`}).join('')}</div>
+  <div class="stats" data-s></div><div class="muted" data-a></div><div class="warn" data-w></div><button class="del" data-del>Excluir zona</button></div>`).join(''):'<p class="muted">Nenhuma área ainda. Adicione pelas medidas aqui em cima ou use “Desenhar zona” no mapa.</p>';
+ $('#marks').innerHTML=S.marks.length?S.marks.map(m=>`<div class="c" data-m="${m.id}"><div class="top"><span class="dot" style="background:${CAT[m.cat].c}">${CAT[m.cat].l}</span><select data-f="cat" aria-label="Tipo">${opt(CAT,m.cat)}</select></div>
+  <input type="text" data-f="note" value="${esc(m.note)}" placeholder="Anotação: ex. sombra depois das 15h"><button class="del" data-del>Excluir marcação</button></div>`).join(''):'<p class="muted">Nenhuma marcação. Use “Marcar ponto” no mapa.</p>';
+ $('#obs').innerHTML=S.obs.map(o=>`<div class="c" data-o="${o.id}"><div class="top"><input type="text" data-f="nome" value="${esc(o.nome)}" aria-label="Nome"></div>
+  <label class="muted">Altura (m)<input type="number" data-f="h" value="${o.h}" step="0.5" min="0.5" max="40"></label><button class="del" data-del>Excluir</button></div>`).join('');
+ stats()}
+function stats(){const tot={set:0,flow:0,gm:0,tubo:0,area:0,it:{},corpo:0,n:0,pp:{}};
+ S.zones.forEach(z=>{const r=calc(z),el=document.querySelector(`.c[data-z="${z.id}"]`),gt=r.e.g==='gotejo';
+  tot.set+=r.set;tot.area+=r.A;tot.tubo+=r.tubo;tot.gm+=r.gm;tot.n+=r.n;tot.flow=Math.max(tot.flow,r.flow/r.set);
+  if(!el)return;el.querySelector('[data-s]').innerHTML=[[fmt(r.A,0)+' m²','área'],[fmt(r.h,1)+' h',r.cls],[r.set,r.set>1?'setores':'setor'],
+   [gt?fmt(r.gm,0)+' m':r.n,gt?'de gotejador':'emissores'],[fmt(r.flow,2),'m³/h no total'],[fmt(r.min,0)+' min','por dia']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+  el.querySelector('[data-w]').textContent=r.warn;
+  el.querySelector('[data-a]').textContent=r.e.g==='gotejo'?`Gotejadores de 2 L/h a cada 30 cm, ${fmt(r.pr,0)} mm/h.`:
+   `${z.em==='spauto'?'Bocal escolhido: '+r.e.n.replace('Spray ','')+'. ':''}${r.e.g==='rotor'||z.bc==='ajust'?'Arcos a regular: ':'Bocais: '}${Object.entries(r.arcs).sort((a,b)=>a[0]-b[0]).map(([a,c])=>c+' × '+a+'°').join(', ')}. Espaçamento real ${fmt(r.sx,1)} × ${fmt(r.sy,1)} m, raio ${fmt(r.e.r,1)} m${Math.max(r.sx,r.sy)>spc(z,r.e)*1.01?` (esticado ${fmt((Math.max(r.sx,r.sy)/spc(z,r.e)-1)*100,0)}%)`:''}, ${fmt(r.pr,0)} mm/h.`;
+  const P=PIPE[S.cfg.pipe||'pead'];el.querySelector('[data-a]').textContent+=` Linha principal: ${P.n} ${r.main.dn} mm (${fmt(r.main.v,1)} m/s). ${r.e.g==='gotejo'?'Cabeceira':'Ramais'}: ${r.lat.dn} mm.`;
+  const km=P.n+' '+r.main.dn+' mm (m)',kl=P.n+' '+r.lat.dn+' mm (m)';tot.pp[km]=(tot.pp[km]||0)+r.mainL;tot.pp[kl]=(tot.pp[kl]||0)+r.tubo;
+  r.items=r.e.g==='gotejo'?[]:r.e.g==='rotor'?[[r.e.n+' (arco ajustável)',r.n]]:z.bc==='ajust'?[[r.e.n+' com bocal ajustável 0° a 360°',r.n]]:Object.entries(r.arcs).map(([a,c])=>[r.e.n+' com bocal '+a+'°',c]);
+  r.items.forEach(([k,c])=>tot.it[k]=(tot.it[k]||0)+c);if(r.e.g==='spray'||r.e.g==='rotativo')tot.corpo+=r.n});
+ $('#tot').innerHTML=[[fmt(tot.area,0)+' m²','irrigados'],[tot.set,'setores (válvulas)'],[fmt(tot.flow,2)+' m³/h','maior setor']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+ const rows=[...Object.entries(tot.it).sort(),['Corpo de spray 10 cm (4")',tot.corpo],['Tubo gotejador 16 mm (m)',Math.ceil(tot.gm)],...Object.entries(tot.pp).sort().map(([k,v])=>[k,Math.ceil(v*1.1)]),['Válvula solenoide 1"',tot.set],[`Controlador de ${Math.max(tot.set,4)} estações`,tot.set?1:0],['Sensor de chuva',tot.set?1:0],[PIPE[S.cfg.pipe||'pead'].c+' e registros (aprox.)',tot.n*2+tot.set*4]].filter(r=>r[1]>0);
+ $('#mat').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('');
+ window._rows=rows}
+function wire(id,arr,key){$(id).addEventListener('input',e=>{const c=e.target.closest('.c'),f=e.target.dataset.f;if(e.target.dataset.side!==undefined)return;if(!c||!f)return;const it=S[arr].find(x=>x.id===c.dataset[key]);
+ it[f]=e.target.type==='number'?Math.max(.5,+e.target.value||.5):e.target.value;save();draw();if(f==='em')lists();else stats();
+ if(f==='cat'){const k=CAT[it.cat],d=c.querySelector('.dot');d.style.background=k.c;d.textContent=k.l}});
+ $(id).addEventListener('click',e=>{if(!e.target.closest('[data-del]'))return;const c=e.target.closest('.c');S[arr]=S[arr].filter(x=>x.id!==c.dataset[key]);commit()})}
+$('#zones').addEventListener('change',e=>{const j=e.target.dataset.side;if(j===undefined)return;const z=S.zones.find(x=>x.id===e.target.closest('.c').dataset.z),v=+e.target.value;if(!z||!(v>=.5))return;
+ const P=z.pts,a=P[+j],b=P[(+j+1)%P.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.01)return;const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,mid=(a[0]+b[0])/2*ux+(a[1]+b[1])/2*uy,dl=v-L;
+ z.pts=P.map(p=>p[0]*ux+p[1]*uy>mid?[+(p[0]+ux*dl).toFixed(2),+(p[1]+uy*dl).toFixed(2)]:p);commit()});
+wire('#zones','zones','z');wire('#marks','marks','m');wire('#obs','obs','o');
+
+function commit(){save();draw();lists()}
+const H=$('#hour'),D=$('#date'),LA=$('#lat'),V=$('#vazao'),E=$('#et0'),HT=$('#heat');
+H.value=S.cfg.hour;D.value=S.cfg.date;LA.value=S.cfg.lat;V.value=S.cfg.vazao;E.value=S.cfg.et0;HT.checked=S.cfg.heat;
+H.addEventListener('input',()=>{S.cfg.hour=+H.value;save();draw()});
+D.addEventListener('change',()=>{if(D.value){S.cfg.date=D.value;MO.value=+D.value.slice(5,7);commit()}});
+const MO=$('#month');MO.value=+S.cfg.date.slice(5,7);
+MO.addEventListener('input',()=>{S.cfg.date=S.cfg.date.slice(0,4)+'-'+String(MO.value).padStart(2,'0')+'-15';D.value=S.cfg.date;save();draw();stats()});
+LA.addEventListener('change',()=>{const v=+LA.value;if(v>=-35&&v<=6){S.cfg.lat=v;commit()}});
+V.addEventListener('input',()=>{if(+V.value>0){S.cfg.vazao=+V.value;save();stats()}});
+E.addEventListener('input',()=>{if(+E.value>0){S.cfg.et0=+E.value;save();stats()}});
+const PI_=$('#pipe');PI_.value=S.cfg.pipe||'pead';PI_.addEventListener('change',()=>{S.cfg.pipe=PI_.value;save();stats()});
+const TL=$('#tol');TL.value=Math.round((S.cfg.tol??.8)*100);
+TL.addEventListener('input',()=>{const v=+TL.value;if(v>=0&&v<=95){S.cfg.tol=v/100;save();draw();stats()}});
+HT.addEventListener('change',()=>{S.cfg.heat=HT.checked;save();draw()});
+$('#copy').addEventListener('click',async e=>{const t='Projeto: '+S.name+'\n\nÁreas:\n'+S.zones.map(z=>`- ${z.name}: ${fmt(area(z.pts),1)} m², ${USO[z.uso].n}${z.plantas?' ('+z.plantas+')':''}`).join('\n')+'\n\nLista de material (Irrigaí)\n'+window._rows.map(r=>`${r[0]}: ${r[1]}`).join('\n');
+ try{await navigator.clipboard.writeText(t);e.target.textContent='Copiada'}catch(x){e.target.textContent='Não deu para copiar'}setTimeout(()=>e.target.textContent='Copiar lista',2000)});
+const PS=$('#psel'),PN=$('#pname'),AU=$('#auso');AU.innerHTML=opt(USO,'grama');
+function loadInputs(){H.value=S.cfg.hour;D.value=S.cfg.date;LA.value=S.cfg.lat;V.value=S.cfg.vazao;E.value=S.cfg.et0;HT.checked=S.cfg.heat;MO.value=+S.cfg.date.slice(5,7);TL.value=Math.round((S.cfg.tol??.8)*100);PI_.value=S.cfg.pipe||'pead';
+ PN.value=S.name;PS.innerHTML=PR.list.map(p=>`<option value="${esc(p.id)}" ${p.id===S.id?'selected':''}>${esc(p.name)}</option>`).join('')}
+function openP(id){S=PR.list.find(p=>p.id===id)||PR.list[0];PR.cur=S.id;dayKey='';sel=null;draft=[];save();loadInputs();draw();ctx();lists()}
+const blank=()=>({id:'p'+Date.now(),name:'Projeto '+(PR.list.length+1),lot:false,cfg:{lat:S?S.cfg.lat:-23.5,date:today,hour:15,vazao:2,et0:5,heat:false,pipe:S?S.cfg.pipe||'pemd':'pemd',tol:.8},obs:[],zones:[],marks:[]});
+PS.addEventListener('change',()=>openP(PS.value));
+PN.addEventListener('input',()=>{S.name=PN.value||'Sem nome';save();const o=PS.querySelector(`option[value="${S.id}"]`);if(o)o.textContent=S.name});
+$('#pnew').addEventListener('click',()=>{const n=blank();PR.list.push(n);openP(n.id);PN.focus();PN.select()});
+let delArm=0;$('#pdel').addEventListener('click',e=>{if(Date.now()-delArm>4000){delArm=Date.now();e.target.textContent='Toque de novo para excluir';setTimeout(()=>e.target.textContent='Excluir projeto',4000);return}
+ delArm=0;e.target.textContent='Excluir projeto';PR.list=PR.list.filter(p=>p.id!==S.id);if(!PR.list.length)PR.list.push(blank());openP(PR.list[0].id)});
+$('#aadd').addEventListener('click',()=>{const L=+$('#alen').value,W=+$('#awid').value;if(!(L>=.5&&W>=.5)){$('#alen').focus();return}
+ const x0=S.zones.length?Math.max(...S.zones.flatMap(z=>z.pts.map(p=>p[0])))+2:0,y0=S.zones.length?Math.min(...S.zones.flatMap(z=>z.pts.map(p=>p[1]))):0,u=AU.value;
+ S.zones.push({id:'z'+Date.now(),name:$('#aname').value||'Área '+(S.zones.length+1),plantas:$('#aplant').value,uso:u,em:u==='grama'?'spauto':u==='pomar'?'mic':'got',bc:'fixo',sb:'pe',pts:[[x0,y0],[+(x0+L).toFixed(2),y0],[+(x0+L).toFixed(2),+(y0+W).toFixed(2)],[x0,+(y0+W).toFixed(2)]]});
+ ['#alen','#awid','#aname','#aplant'].forEach(i=>$(i).value='');commit();svg.scrollIntoView({block:'start',behavior:'smooth'})});
+loadInputs();draw();ctx();lists();
+if(window.L&&window.self===window.top){$('#gps').hidden=false;
+ const map=L.map('gmap').setView(S.origin?[S.origin.lat,S.origin.lng]:[-15.8,-47.9],S.origin?19:4);
+ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Imagens © Esri'}).addTo(map);
+ let me=null,ac=null,fix=null,g=[];const line=L.polyline([],{color:'#4fb3ff',weight:3}).addTo(map),poly=L.polygon([],{color:'#4fb3ff',weight:2,fillOpacity:.2}),dots=L.layerGroup().addTo(map),zl=L.layerGroup().addTo(map);
+ const toM=(a,b)=>{const o=S.origin;return[+((b-o.lng)*111320*Math.cos(o.lat*R)).toFixed(2),+(-(a-o.lat)*111320).toFixed(2)]};
+ const toLL=(x,y)=>{const o=S.origin;return[o.lat-y/111320,o.lng+x/(111320*Math.cos(o.lat*R))]};
+ const setO=p=>{if(!S.origin){S.origin={lat:p[0],lng:p[1]};S.cfg.lat=+p[0].toFixed(2);LA.value=S.cfg.lat;dayKey='';save()}};
+ function info(){const gi=$('#ginfo');if(!g.length){gi.textContent=(fix?`GPS ligado, precisão de ${fmt(fix.acc,0)} m. `:'')+'Vá até um canto da área e toque em “Marcar onde estou”, ou mova o mapa até a mira e toque em “Marcar na mira”.';return}
+  setO(g[0]);const P=g.map(p=>toM(p[0],p[1])),sd=[];for(let i=0;i<P.length-(P.length<3?1:0);i++){const q=P[(i+1)%P.length];sd.push(fmt(Math.hypot(q[0]-P[i][0],q[1]-P[i][1]),1))}
+  gi.textContent=`${g.length} ponto(s). Lados: ${sd.join(' · ')||'–'} m.`+(P.length>=3?` Área: ${fmt(area(P),1)} m². Toque em “Fechar área” quando marcar o último canto.`:'')}
+ function rd(){line.setLatLngs(g.length>=3?[...g,g[0]]:g);dots.clearLayers();g.forEach(p=>L.circleMarker(p,{radius:6,color:'#fff',weight:2,fillColor:'#1479c4',fillOpacity:1}).addTo(dots));if(g.length>=3)poly.setLatLngs(g).addTo(map);else poly.remove();info()}
+ function showZ(){zl.clearLayers();if(!S.origin)return;S.zones.forEach((z,i)=>L.polygon(z.pts.map(p=>toLL(p[0],p[1])),{color:ZC[i%ZC.length],weight:2,fillOpacity:.25}).bindTooltip(z.name).addTo(zl))}
+ if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{fix={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};const ll=[fix.lat,fix.lng];
+  if(!me){me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2a7fff',fillOpacity:1}).addTo(map);ac=L.circle(ll,{radius:fix.acc,color:'#2a7fff',weight:1,fillOpacity:.12}).addTo(map);if(!S.origin&&!g.length)map.setView(ll,19)}
+  else{me.setLatLng(ll);ac.setLatLng(ll).setRadius(fix.acc)}info()},
+  e=>{$('#ginfo').textContent='O GPS não respondeu. Libere a localização para este site nas configurações do navegador. Dá para marcar pela mira mesmo assim.'},{enableHighAccuracy:true,maximumAge:2000,timeout:30000});
+ $('#gHere').onclick=()=>{if(!fix){$('#ginfo').textContent='Ainda sem sinal de GPS. Espere o ponto azul aparecer, ou use a mira.';return}g.push([fix.lat,fix.lng]);rd()};
+ $('#gCenter').onclick=()=>{const c=map.getCenter();g.push([c.lat,c.lng]);rd()};
+ $('#gUndo').onclick=()=>{g.pop();rd()};
+ $('#gMe').onclick=()=>{if(fix)map.setView([fix.lat,fix.lng],19)};
+ $('#gGo').onclick=()=>{const m=$('#gLoc').value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);if(m)map.setView([+m[1],+m[2]],19);else $('#ginfo').textContent='Não achei coordenadas aí. Cole algo como -23.55, -46.63 ou um link do Google Maps que tenha os números.'};
+ $('#gClose').onclick=()=>{if(g.length<3){$('#ginfo').textContent='Marque pelo menos 3 cantos.';return}setO(g[0]);
+  S.zones.push({id:'z'+Date.now(),name:'Área '+(S.zones.length+1),plantas:'',uso:'grama',em:'spauto',bc:'fixo',sb:'pe',pts:g.map(p=>toM(p[0],p[1]))});g=[];rd();commit();$('#zones').scrollIntoView({behavior:'smooth'})};
+ const oc=commit;commit=function(){oc();showZ()};const op=openP;openP=function(id){op(id);g=[];rd();showZ();if(S.origin)map.setView([S.origin.lat,S.origin.lng],19)};
+ showZ();info()}
+}
+</script>
+</body>
+</html>
