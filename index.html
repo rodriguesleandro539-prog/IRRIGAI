@@ -39,12 +39,16 @@ header p{margin:0;color:#b9d6c4;font-size:15px}
 .proj{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:end;margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .proj label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
 .pb{display:flex;gap:8px;flex-wrap:wrap}
+.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-size:16px}.filebtn input{position:absolute;width:1px;height:1px;opacity:0}
+#xmsg{grid-column:1/-1}
 .pb #pnew{background:var(--water);color:#fff;border-color:var(--water)}
 </style>
 <div class="proj">
  <label>Projeto<select id="psel"></select></label>
  <label>Nome do projeto / cliente<input type="text" id="pname"></label>
  <div class="pb"><button id="pnew">Novo projeto</button><button id="pdel" class="del">Excluir projeto</button></div>
+ <div class="pb"><button id="xkml">Baixar mapa (KML)</button><button id="xbak">Baixar projeto (backup)</button><label class="filebtn">Importar mapa ou projeto<input type="file" id="ximp" accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/json"></label></div>
+ <div class="muted" id="xmsg"></div>
 </div>
 <style>
 .gps{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
@@ -122,6 +126,7 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--sun)}
 .sides{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
 .sides>span{grid-column:1/-1}
 .sides label{display:grid;gap:2px;font-size:13px}
+.rwinfo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.rwinfo div{background:var(--bg);border-radius:8px;padding:6px 8px}.rwinfo b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:22px;line-height:1.1}.rwinfo span{font-size:13px;color:var(--muted)}
 .chk{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--water)}
 .pz{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:8px}.pz[open]{gap:8px}.pz summary{font-weight:600;cursor:pointer;min-height:32px}
 .pz label{display:grid;gap:3px}.pl{display:grid;gap:8px}.plr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:end;border-top:1px dashed var(--line);padding-top:6px}
@@ -213,11 +218,22 @@ const OLD={spray:'spauto',rotor:'ro10',gotejo:'got'};
 const PIPE={pead:{n:'Tubo PEAD',c:'Conexões de compressão',d:[[20,16.6],[25,21],[32,27.2],[40,34],[50,42.6],[63,53.6]]},pemd:{n:'Tubo PEMD',c:'Conexões de compressão / espigão',d:[[16,13.6],[20,17],[25,21.4],[32,28],[40,35.2],[50,44]]},pvc:{n:'Cano PVC soldável',c:'Conexões soldáveis',d:[[20,17],[25,21.6],[32,27.8],[40,35.2],[50,44],[60,53.4]]}};
 function psize(f){const P=PIPE[S.cfg.pipe||'pead'],Q=f/3600;for(const[dn,id]of P.d){const v=Q/(Math.PI*(id/1000)**2/4);if(v<=1.5)return{dn,v}}const[dn,id]=P.d[P.d.length-1];return{dn,v:Q/(Math.PI*(id/1000)**2/4)}}
 const SB={pe:{n:'Com sobreposição (pé no pé)'},sem:{n:'Sem sobreposição'}};
-const REV={nada:{n:'Sem revestimento'},grama:{n:'Grama em placa'},canteiro:{n:'Canteiro com plantas'},cobertura:{n:'Só cobertura (pedra, casca)'}};
+const REV={nada:{n:'Sem revestimento'},grama:{n:'Grama em placa'},canteiro:{n:'Canteiro com plantas'},cobertura:{n:'Só cobertura (pedra, casca)'},plantio:{n:'Plantio em linhas (pomar, café, etc.)'}};
 const COB={nenhuma:{n:'Nenhuma'},pinus:{n:'Casca de pinus',saco:'sacos de 50 L',f:20},pedrisco:{n:'Pedrisco',saco:'sacos de 20 kg',f:75,m:1},brita:{n:'Brita',saco:'sacos de 20 kg',f:75,m:1},seixo:{n:'Seixo de rio',saco:'sacos de 20 kg',f:80,m:1}};
 const pz0=()=>({rev:'nada',cob:'nenhuma',cobcm:5,terra:0,adubo:0,pl:[]});
 const perim=P=>P.reduce((a,p,i)=>{const q=P[(i+1)%P.length];return a+Math.hypot(q[0]-p[0],q[1]-p[1])},0);
-function land(z,A){const p=z.pz,o=[];if(p.rev==='grama')o.push(['Grama em placa (m², com 5% de perda)',Math.ceil(A*1.05)]);
+const RWC=new Map();
+function rowsFor(z){const p=z.pz;if(!p||p.rev!=='plantio')return null;const ep=Math.max(.2,+p.ep||5),el=Math.max(.2,+p.el||6),mg=p.mg===''||p.mg==null?el/2:Math.max(0,+p.mg);
+ const key=JSON.stringify([z.pts,ep,el,mg,p.dir]);if(RWC.has(key))return RWC.get(key);
+ let ang;if(!p.dir||p.dir==='auto'){let b=0;z.pts.forEach((q,i)=>{const r=z.pts[(i+1)%z.pts.length],L=Math.hypot(r[0]-q[0],r[1]-q[1]);if(L>b){b=L;ang=Math.atan2(r[1]-q[1],r[0]-q[0])}})}else{const br=+p.dir*R;ang=Math.atan2(-Math.cos(br),Math.sin(br))}
+ const co=Math.cos(ang),si=Math.sin(ang),fw=([x,y])=>[x*co+y*si,-x*si+y*co],bk=([u,v])=>[u*co-v*si,u*si+v*co],Q=z.pts.map(fw),vs=Q.map(q=>q[1]);
+ const rows=[],pl=[];let len=0,np=0,nr=0;const cap=20000;
+ for(let v=Math.min(...vs)+mg;v<=Math.max(...vs)-mg+1e-6;v+=el){const xs=[];for(let i=0;i<Q.length;i++){const a=Q[i],b=Q[(i+1)%Q.length];if((a[1]>v)!==(b[1]>v))xs.push(a[0]+(v-a[1])*(b[0]-a[0])/(b[1]-a[1]))}
+  xs.sort((a,b)=>a-b);let any=false;for(let k=0;k+1<xs.length;k+=2){const u1=xs[k]+mg,u2=xs[k+1]-mg;if(u2-u1<ep*.5)continue;any=true;rows.push([bk([u1,v]),bk([u2,v])]);len+=u2-u1;const n=Math.floor((u2-u1)/ep+1e-9)+1;np+=n;if(pl.length<cap)for(let j=0;j<n;j++)pl.push(bk([u1+j*ep,v]))}
+  if(any)nr++}
+ const r={rows,pl,len,np,nr,ep,el};RWC.set(key,r);return r}
+function land(z,A){const p=z.pz,o=[];
+ if(p.rev==='plantio'){const W=rowsFor(z);o.push(['Mudas: '+(p.cult||'plantio em linhas'),W.np],['Carreiras (linhas de plantio)',W.nr],['Comprimento total das carreiras (m)',Math.round(W.len)])}if(p.rev==='grama')o.push(['Grama em placa (m², com 5% de perda)',Math.ceil(A*1.05)]);
  if(p.rev==='canteiro')p.pl.forEach(x=>o.push(['Muda: '+(x.n||'sem nome'),x.q>0?+x.q:Math.ceil(A*(x.pc||100)/100/(((x.e||30)/100)**2))]));
  if(p.cob!=='nenhuma'&&COB[p.cob]){const c=COB[p.cob],v=A*(+p.cobcm||0)/100;o.push([c.n+' (m³)',+v.toFixed(2)],[c.n+' ('+c.saco+', aprox.)',Math.ceil(v*c.f)]);if(c.m)o.push(['Manta geotêxtil / bidim (m²)',Math.ceil(A*1.1)])}
  if(+p.terra>0){const v=A*p.terra/100;o.push(['Terra vegetal / substrato (m³)',+v.toFixed(2)],['Terra vegetal (sacos de 25 kg, aprox.)',Math.ceil(v*44)])}
@@ -285,11 +301,14 @@ function heads(z,e){if(e.g==='gotejo')return[];const xs=z.pts.map(p=>p[0]),ys=z.
 function calc(z){const A=area(z.pts),h=zoneSun(z),e=pick(z),xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);
  const minSide=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
  let n=0,flow,pr,tubo=0,gm=0,warn='',hs=[],arcs={};
- if(e.g==='gotejo'){gm=A/.4;const g=gm/.3;flow=g*2/1000;pr=flow*1000/A}
+ const RW=rowsFor(z);
+ if(RW&&e.g==='gotejo'){gm=RW.len;flow=gm/.3*2/1000;pr=flow*1000/A}
+ else if(RW&&e.g==='micro'){n=RW.np;arcs={360:n};flow=n*e.q;pr=flow*1000/A;tubo=RW.len;hs=Object.assign([],{sx:RW.ep,sy:RW.el})}
+ else if(e.g==='gotejo'){gm=A/.4;const g=gm/.3;flow=g*2/1000;pr=flow*1000/A}
  else{hs=heads(z,e);n=hs.length;hs.forEach(k=>arcs[k.arc]=(arcs[k.arc]||0)+1);flow=hs.reduce((s,k)=>s+e.q*k.arc/360,0);const sp=(hs.sx+hs.sy)/2;pr=e.q/(hs.sx*hs.sy)*1000;tubo=n*sp*1.1;  if(minSide<e.r*.8&&z.em!=='spauto')warn='Área estreita para este emissor: vai molhar fora. Prefira um raio menor ou gotejo.'}
  const fs=h>=6?1:h>=3?.75:.5,lam=S.cfg.et0*USO[z.uso].kc*fs,set=Math.max(1,Math.ceil(flow/S.cfg.vazao));
  const cls=h>=6?'Sol pleno':h>=3?'Meia-sombra':'Sombra';
- const sf=flow/set,rows=e.g==='gotejo'?1:new Set(hs.map(k=>k.y.toFixed(1))).size,main=psize(sf),lat=psize(e.g==='gotejo'?sf:Math.min(sf,flow/Math.max(1,rows)));
+ const sf=flow/set,rows=RW&&e.g==='micro'?RW.nr:e.g==='gotejo'?1:new Set(hs.map(k=>k.y.toFixed(1))).size,main=psize(sf),lat=psize(e.g==='gotejo'?sf:Math.min(sf,flow/Math.max(1,rows)));
  const tq=S.marks.find(m=>m.cat==='torneira'),cz=cen(z.pts),mainL=tq?Math.abs(tq.x-cz[0])+Math.abs(tq.y-cz[1]):10;
  if(e.g==='gotejo')tubo=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
  if(z.sb==='sem'&&e.g!=='gotejo')warn=(warn?warn+' ':'')+'Sem sobreposição a água cai desigual: mais perto do aspersor, menos na divisa.';
@@ -315,7 +334,9 @@ function draw(){const s=sun(S.cfg.hour),sh=shadows(s);let o='';
  S.obs.filter(b=>b.kind==='casa').forEach(b=>{const c=cen(b.pts);o+=`<text x="${c[0]}" y="${c[1]+.4*k}" text-anchor="middle" font-size="${f(1.2)}" fill="#5d5a52" font-family="Barlow">${esc(b.nome)}</text>`});
  S.zones.forEach(z=>{const c=cen(z.pts);z.pts.forEach((p,i)=>{const q=z.pts[(i+1)%z.pts.length],mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2,dx=mx-c[0],dy=my-c[1],l=Math.hypot(dx,dy)||1;
   o+=`<text x="${(mx+dx/l*.55*k).toFixed(2)}" y="${(my+dy/l*.55*k+.25*k).toFixed(2)}" text-anchor="middle" font-size="${f(.72)}" font-weight="600" fill="#0d1a12" stroke="#ffffff" stroke-width="${f(.18)}" paint-order="stroke" pointer-events="none" font-family="Barlow">${fmt(Math.hypot(q[0]-p[0],q[1]-p[1]),1)} m</text>`});o+=`<text x="${c[0]}" y="${c[1]}" text-anchor="middle" font-size="${f(.95)}" font-weight="600" fill="#0d1a12" pointer-events="none" font-family="Barlow">${esc(z.name)}</text><text x="${c[0]}" y="${c[1]+1.1*k}" text-anchor="middle" font-size="${f(.8)}" fill="#0d1a12" pointer-events="none" font-family="Barlow">${fmt(area(z.pts),0)} m²</text>`});
- S.zones.forEach((z,i)=>{if(z.irr===false)return;const e=pick(z),c=ZC[i%ZC.length];heads(z,e).forEach(h0=>{const q=Math.min(.55*k,e.r*.35||1);
+ S.zones.forEach(z=>{const W=rowsFor(z);if(!W)return;W.rows.forEach(([a,b])=>o+=`<line x1="${a[0].toFixed(2)}" y1="${a[1].toFixed(2)}" x2="${b[0].toFixed(2)}" y2="${b[1].toFixed(2)}" stroke="#ffffff" stroke-opacity=".8" stroke-width="${f(.08)}" pointer-events="none"/>`);
+  if(W.np<=4000)W.pl.forEach(q=>o+=`<circle cx="${q[0].toFixed(2)}" cy="${q[1].toFixed(2)}" r="${Math.min(W.ep*.3,.35*k).toFixed(2)}" fill="#1d5e1a" stroke="#fff" stroke-width="${f(.04)}" pointer-events="none"/>`)});
+ S.zones.forEach((z,i)=>{if(z.irr===false)return;const e=pick(z),c=ZC[i%ZC.length];if(rowsFor(z)&&(e.g==='gotejo'||e.g==='micro'))return;heads(z,e).forEach(h0=>{const q=Math.min(.55*k,e.r*.35||1);
   if(h0.arc===360){o+=`<circle cx="${h0.x}" cy="${h0.y}" r="${q}" fill="${c}" stroke="#fff" stroke-width="${f(.1)}" pointer-events="none"/>`;return}
   const h=h0.arc/360*Math.PI,a1=h0.dir-h,a2=h0.dir+h,p=a=>(h0.x+q*Math.cos(a)).toFixed(2)+' '+(h0.y+q*Math.sin(a)).toFixed(2);
   o+=`<path d="M${h0.x} ${h0.y}L${p(a1)}A${q} ${q} 0 ${h0.arc>180?1:0} 1 ${p(a2)}Z" fill="${c}" stroke="#fff" stroke-width="${f(.1)}" pointer-events="none"/>`})});
@@ -362,6 +383,10 @@ function lists(){
   <details class="pz" ${z.pz.rev!=='nada'||z.irr===false?'open':''}><summary>Paisagismo</summary>
    <label class="muted">Revestimento<select data-p="rev">${opt(REV,z.pz.rev)}</select></label>
    ${z.pz.rev==='canteiro'?`<div class="pl">${z.pz.pl.map((x,j)=>`<div class="plr" data-j="${j}"><input type="text" data-k="n" value="${esc(x.n||'')}" placeholder="Nome da planta" aria-label="Planta"><label>Espaç. (cm)<input type="number" data-k="e" value="${x.e||30}" min="5"></label><label>% da área<input type="number" data-k="pc" value="${x.pc||100}" min="1" max="100"></label><label>Qtd. fixa<input type="number" data-k="q" value="${x.q||''}" placeholder="auto" min="0"></label><button data-pldel aria-label="Remover planta">×</button></div>`).join('')}<button data-pladd>+ Planta</button></div>`:''}
+   ${z.pz.rev==='plantio'?`<label class="muted">Cultura / planta<input type="text" data-p="cult" value="${esc(z.pz.cult||'')}" placeholder="Ex.: limão, abacate, café"></label>
+   <div class="row2"><label class="muted">Entre plantas (m)<input type="number" step="0.1" min="0.2" data-p="ep" value="${z.pz.ep??5}"></label><label class="muted">Entre linhas (m)<input type="number" step="0.1" min="0.2" data-p="el" value="${z.pz.el??6}"></label></div>
+   <div class="row2"><label class="muted">Direção das linhas<select data-p="dir">${[['auto','Acompanhar o lado mais comprido'],['0','Norte–Sul'],['90','Leste–Oeste'],['45','Nordeste–Sudoeste'],['135','Noroeste–Sudeste']].map(([v,t])=>`<option value="${v}" ${String(z.pz.dir||'auto')===v?'selected':''}>${t}</option>`).join('')}</select></label><label class="muted">Afastamento da divisa (m)<input type="number" step="0.1" min="0" data-p="mg" value="${z.pz.mg??''}" placeholder="metade do entre linhas"></label></div>
+   <div class="rwinfo" data-rw></div>`:''}
    <div class="row2"><label class="muted">Cobertura do solo<select data-p="cob">${opt(COB,z.pz.cob)}</select></label><label class="muted">Camada da cobertura (cm)<input type="number" data-p="cobcm" value="${z.pz.cobcm}" min="0"></label></div>
    <div class="row2"><label class="muted">Terra / substrato (cm)<input type="number" data-p="terra" value="${z.pz.terra}" min="0"></label><label class="muted">Adubo (g por m²)<input type="number" data-p="adubo" value="${z.pz.adubo}" min="0"></label></div>
    <div class="muted" data-l></div>
@@ -377,6 +402,7 @@ function lists(){
  stats()}
 function stats(){const tot={set:0,flow:0,gm:0,tubo:0,area:0,it:{},corpo:0,n:0,pp:{},ld:{},pa:0};
  S.zones.forEach(z=>{if(!z.pz)z.pz=pz0();const A0=area(z.pts),L0=land(z,A0),el0=document.querySelector(`.c[data-z="${z.id}"]`);tot.pa+=A0;L0.forEach(([k,v])=>tot.ld[k]=(tot.ld[k]||0)+v);
+  const W0=rowsFor(z),rwEl=el0&&el0.querySelector('[data-rw]');if(rwEl&&W0)rwEl.innerHTML=[[W0.nr,'carreiras'],[fmt(W0.np,0),'plantas'],[fmt(W0.nr?W0.np/W0.nr:0,0),'plantas por carreira (média)'],[fmt(W0.len,0)+' m','de carreiras'],[fmt(A0?W0.np/A0*10000:0,0),'plantas por hectare'],[fmt(A0/10000,2)+' ha','área']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
   if(el0){el0.querySelector('[data-l]').textContent=L0.length?L0.map(([k,v])=>k+': '+fmt(v,2)).join(' · '):'Escolha o revestimento, a cobertura e a terra para calcular o material.'}
   if(z.irr===false){if(el0){const h=zoneSun(z);el0.querySelector('[data-s]').innerHTML=[[fmt(A0,1)+' m²','área'],[fmt(perim(z.pts),1)+' m','perímetro'],[fmt(h,1)+' h',h>=6?'Sol pleno':h>=3?'Meia-sombra':'Sombra']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');el0.querySelector('[data-a]').textContent='Área sem irrigação.';el0.querySelector('[data-w]').textContent=''}return}
   const r=calc(z),el=document.querySelector(`.c[data-z="${z.id}"]`),gt=r.e.g==='gotejo';
@@ -384,7 +410,7 @@ function stats(){const tot={set:0,flow:0,gm:0,tubo:0,area:0,it:{},corpo:0,n:0,pp
   if(!el)return;el.querySelector('[data-s]').innerHTML=[[fmt(r.A,0)+' m²','área'],[fmt(r.h,1)+' h',r.cls],[r.set,r.set>1?'setores':'setor'],
    [gt?fmt(r.gm,0)+' m':r.n,gt?'de gotejador':'emissores'],[fmt(r.flow,2),'m³/h no total'],[fmt(r.min,0)+' min','por dia']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
   el.querySelector('[data-w]').textContent=r.warn;
-  el.querySelector('[data-a]').textContent=r.e.g==='gotejo'?`Gotejadores de 2 L/h a cada 30 cm, ${fmt(r.pr,0)} mm/h.`:
+  el.querySelector('[data-a]').textContent=rowsFor(z)&&r.e.g==='micro'?`1 microaspersor por planta (${r.n}), nas carreiras, ${fmt(r.pr,1)} mm/h.`:rowsFor(z)&&r.e.g==='gotejo'?`Mangueira gotejadora em cada carreira (${fmt(r.gm,0)} m), ${fmt(r.pr,1)} mm/h.`:r.e.g==='gotejo'?`Gotejadores de 2 L/h a cada 30 cm, ${fmt(r.pr,0)} mm/h.`:
    `${z.em==='spauto'?'Bocal escolhido: '+r.e.n.replace('Spray ','')+'. ':''}${r.e.g==='rotor'||z.bc==='ajust'?'Arcos a regular: ':'Bocais: '}${Object.entries(r.arcs).sort((a,b)=>a[0]-b[0]).map(([a,c])=>c+' × '+a+'°').join(', ')}. Espaçamento real ${fmt(r.sx,1)} × ${fmt(r.sy,1)} m, raio ${fmt(r.e.r,1)} m${Math.max(r.sx,r.sy)>spc(z,r.e)*1.01?` (esticado ${fmt((Math.max(r.sx,r.sy)/spc(z,r.e)-1)*100,0)}%)`:''}, ${fmt(r.pr,0)} mm/h.`;
   const P=PIPE[S.cfg.pipe||'pead'];el.querySelector('[data-a]').textContent+=` Linha principal: ${P.n} ${r.main.dn} mm (${fmt(r.main.v,1)} m/s). ${r.e.g==='gotejo'?'Cabeceira':'Ramais'}: ${r.lat.dn} mm.`;
   const km=P.n+' '+r.main.dn+' mm (m)',kl=P.n+' '+r.lat.dn+' mm (m)';tot.pp[km]=(tot.pp[km]||0)+r.mainL;tot.pp[kl]=(tot.pp[kl]||0)+r.tubo;
@@ -405,7 +431,9 @@ $('#zones').addEventListener('change',e=>{const j=e.target.dataset.side;if(j===u
 wire('#zones','zones','z');
 const zOf=t=>S.zones.find(x=>x.id===t.closest('.c')?.dataset.z);
 $('#zones').addEventListener('input',e=>{const t=e.target,z=zOf(t);if(!z)return;
- if(t.dataset.p){const k=t.dataset.p;z.pz[k]=t.type==='number'?Math.max(0,+t.value||0):t.value;save();if(t.tagName==='SELECT')lists();else stats();return}
+ if(t.dataset.p){const k=t.dataset.p;z.pz[k]=t.type==='number'?(k==='mg'&&t.value===''?'':Math.max(0,+t.value||0)):t.value;
+  if(k==='rev'&&t.value==='plantio'){if(z.pz.ep==null)z.pz.ep=5;if(z.pz.el==null)z.pz.el=6;if(!z.pz.dir)z.pz.dir='auto';if(z.uso==='grama')z.uso='pomar';if(z.em==='spauto')z.em='mic'}
+  save();draw();window._showZ&&window._showZ();if(t.tagName==='SELECT')lists();else stats();return}
  if(t.dataset.k){const j=+t.closest('.plr').dataset.j,k=t.dataset.k;z.pz.pl[j][k]=t.type==='number'?Math.max(0,+t.value||0):t.value;save();stats()}});
 $('#zones').addEventListener('click',e=>{const z=zOf(e.target);if(!z)return;
  if(e.target.closest('[data-pladd]')){z.pz.pl.push({n:'',e:30,pc:100,q:0});save();lists();const r=document.querySelectorAll(`.c[data-z="${z.id}"] .plr input[data-k="n"]`);r[r.length-1]?.focus()}
@@ -441,6 +469,39 @@ $('#aadd').addEventListener('click',()=>{const L=+$('#alen').value,W=+$('#awid')
  const x0=S.zones.length?Math.max(...S.zones.flatMap(z=>z.pts.map(p=>p[0])))+2:0,y0=S.zones.length?Math.min(...S.zones.flatMap(z=>z.pts.map(p=>p[1]))):0,u=AU.value;
  S.zones.push({id:'z'+Date.now(),name:$('#aname').value||'Área '+(S.zones.length+1),plantas:$('#aplant').value,uso:u,em:u==='grama'?'spauto':u==='pomar'?'mic':'got',bc:'fixo',sb:'pe',irr:true,pz:pz0(),pts:[[x0,y0],[+(x0+L).toFixed(2),y0],[+(x0+L).toFixed(2),+(y0+W).toFixed(2)],[x0,+(y0+W).toFixed(2)]]});
  ['#alen','#awid','#aname','#aplant'].forEach(i=>$(i).value='');commit();svg.scrollIntoView({block:'start',behavior:'smooth'})});
+/* exportar / importar */
+const m2ll=(x,y)=>{const o=S.origin;return[o.lat-y/111320,o.lng+x/(111320*Math.cos(o.lat*R))]};
+const ll2m=(la,lo)=>{const o=S.origin;return[+((lo-o.lng)*111320*Math.cos(o.lat*R)).toFixed(2),+(-(la-o.lat)*111320).toFixed(2)]};
+const xm=t=>$('#xmsg').textContent=t;
+const fname=t=>(t||'projeto').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 _.-]/g,'').trim().replace(/\s+/g,'_')||'projeto';
+function dl(name,text,mime){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);xm('Arquivo '+name+' baixado. Procure na pasta Downloads.')}catch(e){xm('Não deu para baixar aqui. Abra o app pelo site do GitHub.')}}
+const xe=t=>String(t).replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
+$('#xkml').addEventListener('click',()=>{if(!S.origin){xm('Este projeto não tem localização no mapa (foi feito só por medidas). Marque uma área pelo GPS ou pela mira, ou importe um mapa, e aí dá para baixar.');return}
+ const c=P=>P.map(([x,y])=>{const[a,b]=m2ll(x,y);return b.toFixed(7)+','+a.toFixed(7)+',0'}).join(' ');let k='';
+ S.zones.forEach((z,i)=>{const col=ZC[i%ZC.length].slice(1),abgr='66'+col.slice(4,6)+col.slice(2,4)+col.slice(0,2);
+  k+=`<Placemark><name>${xe(z.name)}</name><description>${xe(fmt(area(z.pts),1)+' m²'+(z.plantas?' · '+z.plantas:''))}</description><Style><LineStyle><color>ff${abgr.slice(2)}</color><width>2</width></LineStyle><PolyStyle><color>${abgr}</color></PolyStyle></Style><Polygon><outerBoundaryIs><LinearRing><coordinates>${c([...z.pts,z.pts[0]])}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
+  const W=rowsFor(z);if(W){k+=`<Folder><name>Carreiras - ${xe(z.name)}</name>`+W.rows.map((r,j)=>`<Placemark><name>Carreira ${j+1}</name><Style><LineStyle><color>ffffffff</color><width>1</width></LineStyle></Style><LineString><coordinates>${c(r)}</coordinates></LineString></Placemark>`).join('')+'</Folder>';
+   if(W.np<=5000)k+=`<Folder><name>Plantas - ${xe(z.name)}</name>`+W.pl.map((q,j)=>`<Placemark><name>${j+1}</name><Point><coordinates>${c([q])}</coordinates></Point></Placemark>`).join('')+'</Folder>'}});
+ S.marks.forEach(m=>k+=`<Placemark><name>${xe(CAT[m.cat].n)}</name><description>${xe(m.note||'')}</description><Point><coordinates>${c([[m.x,m.y]])}</coordinates></Point></Placemark>`);
+ dl(fname(S.name)+'.kml',`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xe(S.name)}</name>${k}</Document></kml>`,'application/vnd.google-earth.kml+xml')});
+$('#xbak').addEventListener('click',()=>dl(fname(S.name)+'.irrigai.json',JSON.stringify({irrigai:1,projeto:S}),'application/json'));
+function addPolys(list){if(!list.length){xm('Não achei nenhuma área (polígono) nesse arquivo.');return}
+ if(!S.origin)S.origin={lat:list[0].c[0][1],lng:list[0].c[0][0]};
+ list.forEach(({n,c})=>{let P=c.map(([lo,la])=>ll2m(la,lo));if(P.length>3&&Math.hypot(P[0][0]-P[P.length-1][0],P[0][1]-P[P.length-1][1])<.01)P.pop();if(P.length<3)return;
+  S.zones.push({id:'z'+Date.now()+Math.random().toString(36).slice(2,6),name:n||'Área importada '+(S.zones.length+1),plantas:'',uso:'grama',em:'spauto',bc:'fixo',sb:'pe',irr:true,pz:pz0(),pts:P})});
+ S.cfg.lat=+S.origin.lat.toFixed(2);dayKey='';commit();loadInputs();window._showZ&&window._showZ();xm(list.length+' área(s) importada(s) para o projeto “'+S.name+'”.')}
+function kmlPolys(txt){const d=new DOMParser().parseFromString(txt,'text/xml'),out=[];
+ [...d.getElementsByTagName('Placemark')].forEach(pm=>{const nm=pm.getElementsByTagName('name')[0]?.textContent||'';[...pm.getElementsByTagName('Polygon')].forEach(pg=>{const ob=pg.getElementsByTagName('outerBoundaryIs')[0]||pg,co=ob.getElementsByTagName('coordinates')[0];if(!co)return;
+  const c=co.textContent.trim().split(/\s+/).map(t=>t.split(',').map(Number)).filter(a=>a.length>=2&&!isNaN(a[0])&&!isNaN(a[1]));if(c.length>=3)out.push({n:nm,c})})});return out}
+function gjPolys(j){const out=[],fs=j.type==='FeatureCollection'?j.features:[j.type==='Feature'?j:{geometry:j,properties:{}}];
+ fs.forEach(f=>{const g=f.geometry,nm=(f.properties&&(f.properties.name||f.properties.nome))||'';if(!g)return;if(g.type==='Polygon')out.push({n:nm,c:g.coordinates[0]});if(g.type==='MultiPolygon')g.coordinates.forEach(p=>out.push({n:nm,c:p[0]}))});return out}
+const needZip=()=>window.JSZip?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+$('#ximp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const nm=f.name.toLowerCase();
+ try{if(nm.endsWith('.kmz')){await needZip();const z=await JSZip.loadAsync(f),k=Object.keys(z.files).find(n=>n.toLowerCase().endsWith('.kml'));if(!k){xm('Esse KMZ não tem mapa dentro.');return}addPolys(kmlPolys(await z.files[k].async('string')));return}
+  const txt=await f.text();
+  if(nm.endsWith('.kml')||txt.trim().startsWith('<')){addPolys(kmlPolys(txt));return}
+  const j=JSON.parse(txt);if(j.irrigai&&j.projeto){const P=j.projeto;P.id='p'+Date.now();P.name=(P.name||'Projeto')+' (importado)';(P.zones||[]).forEach(z=>{if(!z.pz)z.pz=pz0();if(z.irr===undefined)z.irr=true});PR.list.push(P);openP(P.id);xm('Projeto “'+P.name+'” importado.');return}
+  addPolys(gjPolys(j))}catch(err){xm('Não consegui ler esse arquivo. Use KML, KMZ, GeoJSON ou um backup do Irrigaí.')}});
 loadInputs();draw();ctx();lists();
 if(window.L&&window.self===window.top){$('#gps').hidden=false;
  const map=L.map('gmap',{rotate:true,touchRotate:true,bearing:0,rotateControl:{closeOnZeroBearing:false,position:'topleft'}}).setView(S.origin?[S.origin.lat,S.origin.lng]:[-15.8,-47.9],S.origin?19:4);
@@ -457,7 +518,7 @@ if(window.L&&window.self===window.top){$('#gps').hidden=false;
   setO(g[0]);const P=g.map(p=>toM(p[0],p[1])),sd=[];for(let i=0;i<P.length-(P.length<3?1:0);i++){const q=P[(i+1)%P.length];sd.push(fmt(Math.hypot(q[0]-P[i][0],q[1]-P[i][1]),1))}
   gi.textContent=`${g.length} ponto(s). Lados: ${sd.join(' · ')||'–'} m.`+(P.length>=3?` Área: ${fmt(area(P),1)} m². Toque em “Fechar área” quando marcar o último canto.`:'')}
  function rd(){line.setLatLngs(g.length>=3?[...g,g[0]]:g);dots.clearLayers();g.forEach(p=>L.circleMarker(p,{radius:6,color:'#fff',weight:2,fillColor:'#1479c4',fillOpacity:1}).addTo(dots));if(g.length>=3)poly.setLatLngs(g).addTo(map);else poly.remove();info()}
- function showZ(){zl.clearLayers();if(!S.origin)return;S.zones.forEach((z,i)=>L.polygon(z.pts.map(p=>toLL(p[0],p[1])),{color:ZC[i%ZC.length],weight:2,fillOpacity:.25}).bindTooltip(z.name).addTo(zl))}
+ function showZ(){zl.clearLayers();if(!S.origin)return;S.zones.forEach(z=>{const W=rowsFor(z);if(!W)return;W.rows.forEach(([a,b])=>L.polyline([toLL(a[0],a[1]),toLL(b[0],b[1])],{color:'#ffffff',weight:1.5,opacity:.85}).addTo(zl));if(W.np<=3000)W.pl.forEach(q=>L.circleMarker(toLL(q[0],q[1]),{radius:2.5,color:'#fff',weight:1,fillColor:'#1d5e1a',fillOpacity:1}).addTo(zl))});S.zones.forEach((z,i)=>L.polygon(z.pts.map(p=>toLL(p[0],p[1])),{color:ZC[i%ZC.length],weight:2,fillOpacity:.25}).bindTooltip(z.name).addTo(zl))}
  if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{fix={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};const ll=[fix.lat,fix.lng];
   if(!me){me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2a7fff',fillOpacity:1}).addTo(map);ac=L.circle(ll,{radius:fix.acc,color:'#2a7fff',weight:1,fillOpacity:.12}).addTo(map);if(!S.origin&&!g.length)map.setView(ll,19)}
   else{me.setLatLng(ll);ac.setLatLng(ll).setRadius(fix.acc)}info()},
@@ -479,7 +540,7 @@ if(window.L&&window.self===window.top){$('#gps').hidden=false;
  $('#gClose').onclick=()=>{if(g.length<3){$('#ginfo').textContent='Marque pelo menos 3 cantos.';return}setO(g[0]);
   S.zones.push({id:'z'+Date.now(),name:'Área '+(S.zones.length+1),plantas:'',uso:'grama',em:'spauto',bc:'fixo',sb:'pe',irr:true,pz:pz0(),pts:g.map(p=>toM(p[0],p[1]))});g=[];rd();commit();$('#zones').scrollIntoView({behavior:'smooth'})};
  const oc=commit;commit=function(){oc();showZ()};const op=openP;openP=function(id){op(id);g=[];rd();showZ();if(S.origin)map.setView([S.origin.lat,S.origin.lng],19)};
- showZ();info()}
+ window._showZ=showZ;showZ();info()}
 }
 </script>
 </body>
