@@ -409,7 +409,7 @@ $('#aadd').addEventListener('click',()=>{const L=+$('#alen').value,W=+$('#awid')
 loadInputs();draw();ctx();lists();
 if(window.L&&window.self===window.top){$('#gps').hidden=false;
  const map=L.map('gmap').setView(S.origin?[S.origin.lat,S.origin.lng]:[-15.8,-47.9],S.origin?19:4);
- L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Imagens © Esri'}).addTo(map);
+ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagens © Esri'}).addTo(map);
  let me=null,ac=null,fix=null,g=[];const line=L.polyline([],{color:'#4fb3ff',weight:3}).addTo(map),poly=L.polygon([],{color:'#4fb3ff',weight:2,fillOpacity:.2}),dots=L.layerGroup().addTo(map),zl=L.layerGroup().addTo(map);
  const toM=(a,b)=>{const o=S.origin;return[+((b-o.lng)*111320*Math.cos(o.lat*R)).toFixed(2),+(-(a-o.lat)*111320).toFixed(2)]};
  const toLL=(x,y)=>{const o=S.origin;return[o.lat-y/111320,o.lng+x/(111320*Math.cos(o.lat*R))]};
