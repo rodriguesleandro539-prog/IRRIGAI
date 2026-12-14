@@ -64,6 +64,7 @@ header p{margin:0;color:#b9d6c4;font-size:15px}
   <div class="row2"><label>Cultura<select id="crop"></select></label><label>Direção das linhas<select id="pdir"></select></label></div>
   <div class="row2"><label>Entre linhas (m)<input type="number" id="pel" step="0.1" min="0.2"></label><label>Entre plantas (m)<input type="number" id="pep" step="0.1" min="0.1"></label></div>
   <span class="muted">Espaçamentos de referência. Ajuste ao seu projeto e à variedade.</span>
+  <button id="walign" hidden>Alinhar linhas com o giro do mapa</button>
   <button id="papply">Aplicar às áreas que já existem</button>
  </div>
  <div class="step" id="wstep">2. Marque a área</div>
@@ -240,16 +241,16 @@ const SB={pe:{n:'Com sobreposição (pé no pé)'},sem:{n:'Sem sobreposição'}}
 const REV={nada:{n:'Sem revestimento'},grama:{n:'Grama em placa'},canteiro:{n:'Canteiro com plantas'},cobertura:{n:'Só cobertura (pedra, casca)'},plantio:{n:'Plantio em linhas (pomar, café, etc.)'}};
 const COB={nenhuma:{n:'Nenhuma'},pinus:{n:'Casca de pinus',saco:'sacos de 50 L',f:20},pedrisco:{n:'Pedrisco',saco:'sacos de 20 kg',f:75,m:1},brita:{n:'Brita',saco:'sacos de 20 kg',f:75,m:1},seixo:{n:'Seixo de rio',saco:'sacos de 20 kg',f:80,m:1}};
 const CROP={custom:{n:'Personalizado'},milho:{n:'Milho',el:.8,ep:.2,seed:60000},cana:{n:'Cana-de-açúcar',el:1.5,ep:.5,cont:1},laranja:{n:'Laranja',el:6.5,ep:3},limao:{n:'Limão',el:6,ep:4},goiaba:{n:'Goiaba',el:6,ep:5},cafe:{n:'Café',el:3.5,ep:.7},abacate:{n:'Abacate',el:8,ep:7},manga:{n:'Manga',el:8,ep:6},banana:{n:'Banana',el:3,ep:2},mamao:{n:'Mamão',el:3.6,ep:1.8},maracuja:{n:'Maracujá',el:2.8,ep:4},coco:{n:'Coco anão',el:7.5,ep:7.5},eucalipto:{n:'Eucalipto',el:3,ep:2}};
-const DIRS=[['auto','Acompanhar o lado mais comprido'],['0','Norte–Sul'],['90','Leste–Oeste'],['45','Nordeste–Sudoeste'],['135','Noroeste–Sudeste']];
-function applyDef(z){const t=S.tipo;if(t==='plantio'){const k=S.crop||'custom',cp=CROP[k]||CROP.custom;Object.assign(z.pz,{rev:'plantio',crop:k,cult:cp.el?cp.n:(z.pz.cult||''),ep:S.ep??cp.ep??5,el:S.el??cp.el??6,dir:S.dir||'auto',cont:cp.cont?1:0});z.uso='pomar';z.em=k==='cafe'?'got':'mic';z.irr=!(k==='milho'||k==='cana'||k==='eucalipto')}
+const DIRS=[['auto','Acompanhar o lado mais comprido'],['0','Norte–Sul'],['90','Leste–Oeste'],['45','Nordeste–Sudoeste'],['135','Noroeste–Sudeste'],['custom','Ângulo livre (girar)']];
+function applyDef(z){const t=S.tipo;if(t==='plantio'){const k=S.crop||'custom',cp=CROP[k]||CROP.custom;Object.assign(z.pz,{rev:'plantio',crop:k,cult:cp.el?cp.n:(z.pz.cult||''),ep:S.ep??cp.ep??5,el:S.el??cp.el??6,dir:S.dir||'auto',ang:S.ang??0,cont:cp.cont?1:0});z.uso='pomar';z.em=k==='cafe'?'got':'mic';z.irr=!(k==='milho'||k==='cana'||k==='eucalipto')}
  else if(t==='jardim'&&z.pz.rev==='nada'){z.pz.rev=z.uso==='grama'?'grama':'canteiro'}
  else if(t==='gramado'){z.uso='grama';if(z.em==='got')z.em='spauto'}}
 const pz0=()=>({rev:'nada',cob:'nenhuma',cobcm:5,terra:0,adubo:0,pl:[]});
 const perim=P=>P.reduce((a,p,i)=>{const q=P[(i+1)%P.length];return a+Math.hypot(q[0]-p[0],q[1]-p[1])},0);
 const RWC=new Map();
 function rowsFor(z){const p=z.pz;if(!p||p.rev!=='plantio')return null;const ep=Math.max(.2,+p.ep||5),el=Math.max(.2,+p.el||6),mg=p.mg===''||p.mg==null?el/2:Math.max(0,+p.mg);
- const key=JSON.stringify([z.pts,ep,el,mg,p.dir,p.cont]);if(RWC.has(key))return RWC.get(key);
- let ang;if(!p.dir||p.dir==='auto'){let b=0;z.pts.forEach((q,i)=>{const r=z.pts[(i+1)%z.pts.length],L=Math.hypot(r[0]-q[0],r[1]-q[1]);if(L>b){b=L;ang=Math.atan2(r[1]-q[1],r[0]-q[0])}})}else{const br=+p.dir*R;ang=Math.atan2(-Math.cos(br),Math.sin(br))}
+ const key=JSON.stringify([z.pts,ep,el,mg,p.dir,p.ang,p.cont]);if(RWC.has(key))return RWC.get(key);
+ let ang;if(!p.dir||p.dir==='auto'){let b=0;z.pts.forEach((q,i)=>{const r=z.pts[(i+1)%z.pts.length],L=Math.hypot(r[0]-q[0],r[1]-q[1]);if(L>b){b=L;ang=Math.atan2(r[1]-q[1],r[0]-q[0])}})}else{const br=(p.dir==='custom'?+p.ang||0:+p.dir)*R;ang=Math.atan2(-Math.cos(br),Math.sin(br))}
  const co=Math.cos(ang),si=Math.sin(ang),fw=([x,y])=>[x*co+y*si,-x*si+y*co],bk=([u,v])=>[u*co-v*si,u*si+v*co],Q=z.pts.map(fw),vs=Q.map(q=>q[1]);
  const rows=[],pl=[];let len=0,np=0,nr=0;const cap=20000;
  for(let v=Math.min(...vs)+mg;v<=Math.max(...vs)-mg+1e-6;v+=el){const xs=[];for(let i=0;i<Q.length;i++){const a=Q[i],b=Q[(i+1)%Q.length];if((a[1]>v)!==(b[1]>v))xs.push(a[0]+(v-a[1])*(b[0]-a[0])/(b[1]-a[1]))}
@@ -412,7 +413,9 @@ function lists(){
    ${z.pz.rev==='canteiro'?`<div class="pl">${z.pz.pl.map((x,j)=>`<div class="plr" data-j="${j}"><input type="text" data-k="n" value="${esc(x.n||'')}" placeholder="Nome da planta" aria-label="Planta"><label>Espaç. (cm)<input type="number" data-k="e" value="${x.e||30}" min="5"></label><label>% da área<input type="number" data-k="pc" value="${x.pc||100}" min="1" max="100"></label><label>Qtd. fixa<input type="number" data-k="q" value="${x.q||''}" placeholder="auto" min="0"></label><button data-pldel aria-label="Remover planta">×</button></div>`).join('')}<button data-pladd>+ Planta</button></div>`:''}
    ${z.pz.rev==='plantio'?`<div class="row2"><label class="muted">Cultura<select data-p="crop">${opt(CROP,z.pz.crop||'custom')}</select></label><label class="muted">Nome<input type="text" data-p="cult" value="${esc(z.pz.cult||'')}" placeholder="Ex.: limão tahiti"></label></div>
    <div class="row2"><label class="muted">Entre plantas (m)<input type="number" step="0.1" min="0.2" data-p="ep" value="${z.pz.ep??5}"></label><label class="muted">Entre linhas (m)<input type="number" step="0.1" min="0.2" data-p="el" value="${z.pz.el??6}"></label></div>
-   <div class="row2"><label class="muted">Direção das linhas<select data-p="dir">${[['auto','Acompanhar o lado mais comprido'],['0','Norte–Sul'],['90','Leste–Oeste'],['45','Nordeste–Sudoeste'],['135','Noroeste–Sudeste']].map(([v,t])=>`<option value="${v}" ${String(z.pz.dir||'auto')===v?'selected':''}>${t}</option>`).join('')}</select></label><label class="muted">Afastamento da divisa (m)<input type="number" step="0.1" min="0" data-p="mg" value="${z.pz.mg??''}" placeholder="metade do entre linhas"></label></div>
+   <div class="row2"><label class="muted">Direção das linhas<select data-p="dir">${DIRS.map(([v,t])=>`<option value="${v}" ${String(z.pz.dir||'auto')===v?'selected':''}>${t}</option>`).join('')}</select></label><label class="muted">Afastamento da divisa (m)<input type="number" step="0.1" min="0" data-p="mg" value="${z.pz.mg??''}" placeholder="metade do entre linhas"></label></div>
+   ${z.pz.dir==='custom'?`<label class="muted">Ângulo das linhas: <b data-angt>${z.pz.ang||0}°</b> a partir do Norte<input type="range" min="0" max="179" step="1" data-p="ang" value="${z.pz.ang||0}"></label>`:''}
+   ${window._scrUp?`<button data-align>Alinhar carreiras com o giro do mapa</button>`:''}
    <div class="rwinfo" data-rw></div>`:''}
    <div class="row2"><label class="muted">Cobertura do solo<select data-p="cob">${opt(COB,z.pz.cob)}</select></label><label class="muted">Camada da cobertura (cm)<input type="number" data-p="cobcm" value="${z.pz.cobcm}" min="0"></label></div>
    <div class="row2"><label class="muted">Terra / substrato (cm)<input type="number" data-p="terra" value="${z.pz.terra}" min="0"></label><label class="muted">Adubo (g por m²)<input type="number" data-p="adubo" value="${z.pz.adubo}" min="0"></label></div>
@@ -459,12 +462,14 @@ wire('#zones','zones','z');
 const zOf=t=>S.zones.find(x=>x.id===t.closest('.c')?.dataset.z);
 $('#zones').addEventListener('input',e=>{const t=e.target,z=zOf(t);if(!z)return;
  if(t.dataset.p){const k=t.dataset.p;z.pz[k]=t.type==='number'?(k==='mg'&&t.value===''?'':Math.max(0,+t.value||0)):t.value;
+  if(k==='ang'){const b=t.closest('label').querySelector('[data-angt]');if(b)b.textContent=t.value+'°'}
   if(k==='crop'){const cp=CROP[t.value];if(cp&&cp.el){z.pz.ep=cp.ep;z.pz.el=cp.el;z.pz.cult=cp.n;z.pz.cont=cp.cont?1:0}else z.pz.cont=0}
   if(k==='rev'&&t.value==='plantio'){if(z.pz.ep==null)z.pz.ep=5;if(z.pz.el==null)z.pz.el=6;if(!z.pz.dir)z.pz.dir='auto';if(z.uso==='grama')z.uso='pomar';if(z.em==='spauto')z.em='mic'}
   save();draw();window._showZ&&window._showZ();if(t.tagName==='SELECT')lists();else stats();return}
  if(t.dataset.k){const j=+t.closest('.plr').dataset.j,k=t.dataset.k;z.pz.pl[j][k]=t.type==='number'?Math.max(0,+t.value||0):t.value;save();stats()}});
 $('#zones').addEventListener('click',e=>{const z=zOf(e.target);if(!z)return;
  if(e.target.closest('[data-pladd]')){z.pz.pl.push({n:'',e:30,pc:100,q:0});save();lists();const r=document.querySelectorAll(`.c[data-z="${z.id}"] .plr input[data-k="n"]`);r[r.length-1]?.focus()}
+ if(e.target.closest('[data-align]')&&window._scrUp){z.pz.dir='custom';z.pz.ang=window._scrUp();save();draw();lists();window._showZ&&window._showZ();return}
  if(e.target.closest('[data-pldel]')){z.pz.pl.splice(+e.target.closest('.plr').dataset.j,1);save();lists()}});wire('#marks','marks','m');wire('#obs','obs','o');
 
 function commit(){S.zones.forEach(z=>{if(!z.pz)z.pz=pz0();if(!z.init){applyDef(z);z.init=1}});save();draw();lists()}
@@ -536,11 +541,13 @@ const TIPO={jardim:'Jardim / paisagismo',gramado:'Gramado / irrigação',plantio
 function renderWiz(){const t=S.tipo||'';document.querySelectorAll('#tipo button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));$('#plw').hidden=t!=='plantio';$('#plw').style.display=t==='plantio'?'grid':'none';
  $('#wstep').textContent=(t==='plantio'?'3':'2')+'. Marque a área';CR.value=S.crop||'custom';PD.value=S.dir||'auto';const cp=CROP[S.crop||'custom'];PEL.value=S.el??cp.el??6;PEP.value=S.ep??cp.ep??5;
  $('#wizS').textContent=(TIPO[t]||'escolha o tipo')+(t==='plantio'&&S.crop&&S.crop!=='custom'?' · '+CROP[S.crop].n:'');
- const ng=$('#gps').hidden;$('#wGps').hidden=ng;$('#wSat').hidden=ng;if(!S.zones.length)$('#wiz').open=true}
+ if(S.dir==='custom')PD.querySelector('option[value="custom"]').textContent='Ângulo livre ('+(S.ang||0)+'°)';
+ const ng=$('#gps').hidden;$('#wGps').hidden=ng;$('#walign').hidden=ng;$('#wSat').hidden=ng;if(!S.zones.length)$('#wiz').open=true}
 $('#tipo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tipo=b.dataset.t;save();renderWiz()});
 CR.addEventListener('change',()=>{S.crop=CR.value;const cp=CROP[S.crop];if(cp.el){S.el=cp.el;S.ep=cp.ep}save();renderWiz()});
 PD.addEventListener('change',()=>{S.dir=PD.value;save();renderWiz()});
 PEL.addEventListener('input',()=>{if(+PEL.value>0){S.el=+PEL.value;save()}});PEP.addEventListener('input',()=>{if(+PEP.value>0){S.ep=+PEP.value;save()}});
+$('#walign').addEventListener('click',()=>{if(!window._scrUp)return;S.dir='custom';S.ang=window._scrUp();save();renderWiz();xm('Linhas do projeto alinhadas com o mapa: '+S.ang+'° a partir do Norte. Toque em “Aplicar às áreas que já existem” para mudar as áreas já marcadas.')});
 $('#papply').addEventListener('click',()=>{S.zones.forEach(z=>z.init=0);commit();window._showZ&&window._showZ();xm('Cultura e espaçamento aplicados a '+S.zones.length+' área(s).')});
 const go=(el,f)=>{el.scrollIntoView({behavior:'smooth',block:'start'});if(f)setTimeout(()=>f.focus(),400)};
 $('#wGps').addEventListener('click',()=>go($('#gps')));$('#wSat').addEventListener('click',()=>go($('#gps'),$('#gLoc')));
@@ -585,7 +592,11 @@ if(window.L&&window.self===window.top){$('#gps').hidden=false;
  $('#gClose').onclick=()=>{if(g.length<3){$('#ginfo').textContent='Marque pelo menos 3 cantos.';return}setO(g[0]);
   S.zones.push({id:'z'+Date.now(),name:'Área '+(S.zones.length+1),plantas:'',uso:'grama',em:'spauto',bc:'fixo',sb:'pe',irr:true,pz:pz0(),pts:g.map(p=>toM(p[0],p[1]))});g=[];rd();commit();$('#zones').scrollIntoView({behavior:'smooth'})};
  const oc=commit;commit=function(){oc();showZ()};const op=openP;openP=function(id){op(id);g=[];rd();showZ();if(S.origin)map.setView([S.origin.lat,S.origin.lng],19)};
- window._showZ=showZ;showZ();info();renderWiz()}
+ window._scrUp=()=>Math.round((((360-(map.getBearing?map.getBearing():0))%180)+180)%180);
+ let bt=0;map.on('rotate',()=>{clearTimeout(bt);bt=setTimeout(()=>{S.bearing=Math.round(map.getBearing());save()},400)});
+ if(S.bearing&&map.setBearing)map.setBearing(S.bearing);
+ const op2=openP;openP=function(id){op2(id);if(map.setBearing)map.setBearing(S.bearing||0)};
+ window._showZ=showZ;showZ();info();renderWiz();lists()}
 }
 </script>
 </body>
