@@ -409,12 +409,14 @@ $('#aadd').addEventListener('click',()=>{const L=+$('#alen').value,W=+$('#awid')
 loadInputs();draw();ctx();lists();
 if(window.L&&window.self===window.top){$('#gps').hidden=false;
  const map=L.map('gmap').setView(S.origin?[S.origin.lat,S.origin.lng]:[-15.8,-47.9],S.origin?19:4);
- L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagens © Esri'}).addTo(map);
+ const sat1=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagens © Esri'}).addTo(map);
+ const sat2=L.tileLayer('https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Imagens © Esri'});
+ L.control.layers({'Satélite (funciona em todo lugar)':sat1,'Satélite detalhado (onde houver)':sat2},null,{position:'topright'}).addTo(map);
  let me=null,ac=null,fix=null,g=[];const line=L.polyline([],{color:'#4fb3ff',weight:3}).addTo(map),poly=L.polygon([],{color:'#4fb3ff',weight:2,fillOpacity:.2}),dots=L.layerGroup().addTo(map),zl=L.layerGroup().addTo(map);
  const toM=(a,b)=>{const o=S.origin;return[+((b-o.lng)*111320*Math.cos(o.lat*R)).toFixed(2),+(-(a-o.lat)*111320).toFixed(2)]};
  const toLL=(x,y)=>{const o=S.origin;return[o.lat-y/111320,o.lng+x/(111320*Math.cos(o.lat*R))]};
  const setO=p=>{if(!S.origin){S.origin={lat:p[0],lng:p[1]};S.cfg.lat=+p[0].toFixed(2);LA.value=S.cfg.lat;dayKey='';save()}};
- function info(){const gi=$('#ginfo');if(!g.length){gi.textContent=(fix?`GPS ligado, precisão de ${fmt(fix.acc,0)} m. `:'')+'Vá até um canto da área e toque em “Marcar onde estou”, ou mova o mapa até a mira e toque em “Marcar na mira”.';return}
+ function info(){const gi=$('#ginfo');if(!g.length){gi.textContent=(fix?`GPS ligado, precisão de ${fmt(fix.acc,0)} m. `+(fix.acc>10?'Sinal fraco: vá para céu aberto, longe de paredes e árvores, e confira se a “localização exata” do Chrome está ligada. ':''):'')+'Vá até um canto da área e toque em “Marcar onde estou”, ou mova o mapa até a mira e toque em “Marcar na mira”.';return}
   setO(g[0]);const P=g.map(p=>toM(p[0],p[1])),sd=[];for(let i=0;i<P.length-(P.length<3?1:0);i++){const q=P[(i+1)%P.length];sd.push(fmt(Math.hypot(q[0]-P[i][0],q[1]-P[i][1]),1))}
   gi.textContent=`${g.length} ponto(s). Lados: ${sd.join(' · ')||'–'} m.`+(P.length>=3?` Área: ${fmt(area(P),1)} m². Toque em “Fechar área” quando marcar o último canto.`:'')}
  function rd(){line.setLatLngs(g.length>=3?[...g,g[0]]:g);dots.clearLayers();g.forEach(p=>L.circleMarker(p,{radius:6,color:'#fff',weight:2,fillColor:'#1479c4',fillOpacity:1}).addTo(dots));if(g.length>=3)poly.setLatLngs(g).addTo(map);else poly.remove();info()}
@@ -423,7 +425,15 @@ if(window.L&&window.self===window.top){$('#gps').hidden=false;
   if(!me){me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2a7fff',fillOpacity:1}).addTo(map);ac=L.circle(ll,{radius:fix.acc,color:'#2a7fff',weight:1,fillOpacity:.12}).addTo(map);if(!S.origin&&!g.length)map.setView(ll,19)}
   else{me.setLatLng(ll);ac.setLatLng(ll).setRadius(fix.acc)}info()},
   e=>{$('#ginfo').textContent='O GPS não respondeu. Libere a localização para este site nas configurações do navegador. Dá para marcar pela mira mesmo assim.'},{enableHighAccuracy:true,maximumAge:2000,timeout:30000});
- $('#gHere').onclick=()=>{if(!fix){$('#ginfo').textContent='Ainda sem sinal de GPS. Espere o ponto azul aparecer, ou use a mira.';return}g.push([fix.lat,fix.lng]);rd()};
+ let busy=false;
+ $('#gHere').onclick=()=>{if(busy)return;if(!fix){$('#ginfo').textContent='Ainda sem sinal de GPS. Espere o ponto azul aparecer, ou use a mira.';return}
+  busy=true;const b=$('#gHere'),sm=[],t0=Date.now(),T=12;
+  const id=navigator.geolocation.watchPosition(p=>{const c=p.coords;sm.push([c.latitude,c.longitude,Math.max(c.accuracy,1)])},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  const tk=setInterval(()=>{const r=T-Math.floor((Date.now()-t0)/1000);b.textContent=`Fique parado… ${r}s`;if(r>0)return;
+   clearInterval(tk);navigator.geolocation.clearWatch(id);busy=false;b.textContent='Marcar onde estou';
+   let u=sm.length?sm:[[fix.lat,fix.lng,fix.acc]];const best=Math.min(...u.map(x=>x[2]));u=u.filter(x=>x[2]<=best*1.5);
+   let W=0,la=0,lo=0;u.forEach(x=>{const w=1/(x[2]*x[2]);W+=w;la+=x[0]*w;lo+=x[1]*w});g.push([la/W,lo/W]);rd();
+   $('#ginfo').textContent+=` Último ponto: média de ${u.length} leituras, precisão estimada de ${fmt(Math.max(1,best/Math.sqrt(u.length)),0)} m.`},250)};
  $('#gCenter').onclick=()=>{const c=map.getCenter();g.push([c.lat,c.lng]);rd()};
  $('#gUndo').onclick=()=>{g.pop();rd()};
  $('#gMe').onclick=()=>{if(fix)map.setView([fix.lat,fix.lng],19)};
