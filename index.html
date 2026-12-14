@@ -58,7 +58,7 @@ header p{margin:0;color:#b9d6c4;font-size:15px}
 <div class="gps" id="gps" hidden>
  <div id="gmap"><svg class="cross" viewBox="0 0 30 30"><path d="M15 2v10M15 18v10M2 15h10M18 15h10" stroke="#fff" stroke-width="4"/><path d="M15 2v10M15 18v10M2 15h10M18 15h10" stroke="#e0532f" stroke-width="2"/></svg></div>
  <div class="ginfo" id="ginfo">Procurando o GPS…</div>
- <div class="gb"><button class="pri" id="gHere">Marcar onde estou</button><button id="gCenter">Marcar na mira</button><button id="gUndo">Desfazer</button><button id="gClose">Fechar área</button><button id="gMe">Ir para mim</button></div>
+ <div class="gb"><button class="pri" id="gHere">Marcar onde estou</button><button id="gCenter">Marcar na mira</button><button id="gUndo">Desfazer</button><button id="gClose">Fechar área</button><button id="gMe">Ir para mim</button><button id="gL">Girar ⟲</button><button id="gR">Girar ⟳</button><button id="gN">Norte para cima</button></div>
  <div class="gloc"><input type="text" id="gLoc" placeholder="Cole a localização do cliente (link ou -23.5, -46.6)"><button id="gGo">Ir</button></div>
 </div>
 <style>
@@ -192,6 +192,7 @@ td.n{text-align:right;font-weight:600;white-space:nowrap}
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -408,10 +409,12 @@ $('#aadd').addEventListener('click',()=>{const L=+$('#alen').value,W=+$('#awid')
  ['#alen','#awid','#aname','#aplant'].forEach(i=>$(i).value='');commit();svg.scrollIntoView({block:'start',behavior:'smooth'})});
 loadInputs();draw();ctx();lists();
 if(window.L&&window.self===window.top){$('#gps').hidden=false;
- const map=L.map('gmap').setView(S.origin?[S.origin.lat,S.origin.lng]:[-15.8,-47.9],S.origin?19:4);
+ const map=L.map('gmap',{rotate:true,touchRotate:true,bearing:0,rotateControl:{closeOnZeroBearing:false,position:'topleft'}}).setView(S.origin?[S.origin.lat,S.origin.lng]:[-15.8,-47.9],S.origin?19:4);
  const sat1=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagens © Esri'}).addTo(map);
  const sat2=L.tileLayer('https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Imagens © Esri'});
- L.control.layers({'Satélite (funciona em todo lugar)':sat1,'Satélite detalhado (onde houver)':sat2},null,{position:'topright'}).addTo(map);
+ const ruas=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17}).addTo(map);
+ const nomes=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17}).addTo(map);
+ L.control.layers({'Satélite (funciona em todo lugar)':sat1,'Satélite detalhado (onde houver)':sat2},{'Estradas e ruas':ruas,'Nomes de lugares':nomes},{position:'topright'}).addTo(map);
  let me=null,ac=null,fix=null,g=[];const line=L.polyline([],{color:'#4fb3ff',weight:3}).addTo(map),poly=L.polygon([],{color:'#4fb3ff',weight:2,fillOpacity:.2}),dots=L.layerGroup().addTo(map),zl=L.layerGroup().addTo(map);
  const toM=(a,b)=>{const o=S.origin;return[+((b-o.lng)*111320*Math.cos(o.lat*R)).toFixed(2),+(-(a-o.lat)*111320).toFixed(2)]};
  const toLL=(x,y)=>{const o=S.origin;return[o.lat-y/111320,o.lng+x/(111320*Math.cos(o.lat*R))]};
@@ -436,6 +439,7 @@ if(window.L&&window.self===window.top){$('#gps').hidden=false;
    $('#ginfo').textContent+=` Último ponto: média de ${u.length} leituras, precisão estimada de ${fmt(Math.max(1,best/Math.sqrt(u.length)),0)} m.`},250)};
  $('#gCenter').onclick=()=>{const c=map.getCenter();g.push([c.lat,c.lng]);rd()};
  $('#gUndo').onclick=()=>{g.pop();rd()};
+ const rot=d=>{if(map.setBearing)map.setBearing(((map.getBearing?map.getBearing():0)+d+360)%360)};$('#gL').onclick=()=>rot(-15);$('#gR').onclick=()=>rot(15);$('#gN').onclick=()=>map.setBearing&&map.setBearing(0);
  $('#gMe').onclick=()=>{if(fix)map.setView([fix.lat,fix.lng],19)};
  $('#gGo').onclick=()=>{const m=$('#gLoc').value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);if(m)map.setView([+m[1],+m[2]],19);else $('#ginfo').textContent='Não achei coordenadas aí. Cole algo como -23.55, -46.63 ou um link do Google Maps que tenha os números.'};
  $('#gClose').onclick=()=>{if(g.length<3){$('#ginfo').textContent='Marque pelo menos 3 cantos.';return}setO(g[0]);
