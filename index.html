@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Irrigaí protótipo</title>
 <meta name="claude:search" content="Protótipo de app de celular para projetar irrigação simples sobre a planta de um terreno. A pessoa desenha zonas, marca pontos com anotações, simula a sombra da casa e das árvores por data e hora e vê horas de sol, setores, tempo de rega e lista de material. Visual verde e azul, mapa no topo e controles abaixo, parecido com uma ferramenta de projeto de paisagismo.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#11382a">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -32,7 +35,7 @@ header div{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 16
 header h1{font-size:40px}
 header p{margin:0;color:#b9d6c4;font-size:15px}
 </style>
-<header><div><h1>Irrigaí</h1><p>Projeto de irrigação no celular: zonas, sombra, setores e material</p></div></header>
+<header><div><h1>Irrigaí</h1><button id="inst" hidden style="margin-left:auto;background:#f2b705;border-color:#f2b705;color:#11382a;font-weight:600">Instalar app</button><p>Projeto de irrigação no celular: zonas, sombra, setores e material</p></div></header>
 
 <main>
 <style>
@@ -688,6 +691,9 @@ $('#wGps').addEventListener('click',()=>go($('#gps')));$('#wSat').addEventListen
 $('#wMed').addEventListener('click',()=>go($('#alen').closest('.c'),$('#alen')));$('#wImp').addEventListener('click',()=>$('#ximp').click());
 const LI=loadInputs;loadInputs=function(){LI();renderWiz()};
 $('#pnew').addEventListener('click',()=>{$('#wiz').open=true;renderWiz();$('.proj').scrollIntoView({behavior:'smooth'});xm('Projeto novo criado. Dê um nome, escolha o tipo e marque a área.')});
+if('serviceWorker' in navigator&&location.protocol==='https:'&&window.self===window.top)navigator.serviceWorker.register('sw.js').catch(()=>{});
+let instEv=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('#inst').hidden=false});
+$('#inst').addEventListener('click',async()=>{if(!instEv)return;instEv.prompt();await instEv.userChoice.catch(()=>{});instEv=null;$('#inst').hidden=true});
 loadInputs();draw();ctx();lists();
 if(window.L&&window.self===window.top){$('#gps').hidden=false;
  const map=L.map('gmap',{rotate:true,touchRotate:true,bearing:0,rotateControl:{closeOnZeroBearing:false,position:'topleft'}}).setView(S.origin?[S.origin.lat,S.origin.lng]:[-15.8,-47.9],S.origin?19:4);
