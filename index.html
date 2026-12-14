@@ -198,11 +198,19 @@ td.n{text-align:right;font-weight:600;white-space:nowrap}
   <label>Vazão disponível na água (m³/h)<input type="number" id="vazao" step="0.1" min="0.2"></label>
   <label>Evapotranspiração do dia (mm)<input type="number" id="et0" step="0.5" min="1" max="10"></label>
   <label>Margem de reposição (%)<input type="number" id="marg" step="1" min="0" max="50"></label>
-  <label>Tubulação<select id="pipe"><option value="pead">Tubo PEAD</option><option value="pemd">Tubo PEMD</option><option value="pvc">Cano PVC soldável</option></select></label>
+  <label>Tubulação<select id="pipe"></select></label>
   <label>Sobra que se resolve esticando o espaçamento (%)<input type="number" id="tol" step="5" min="0" max="95"></label>
  </div>
  <div class="tot" id="tot"></div>
  <table><thead><tr><th>Item</th><th style="text-align:right">Qtd.</th></tr></thead><tbody id="mat"></tbody></table>
+ <details class="c" id="pipetab" style="margin-top:16px"><summary style="font-weight:600;min-height:40px;cursor:pointer">Tabela de tubos (vale para todos os projetos)</summary>
+  <p class="muted" style="margin:0">Diâmetro interno pela norma (PEAD/PEMD: ISO 4427 / NBR 15561; PVC: NBR 5648). PELBD/PEBD: valores médios de mercado (NBR 11795), confira com o fabricante. A perda de carga é calculada por Darcy-Weisbach. Vazão máxima considerando 1,5 m/s.</p>
+  <div class="scroll"><table><thead><tr><th>Tubo</th><th>DN</th><th>DI (mm)</th><th>Pressão máx.</th><th>Vazão até 1,5 m/s</th></tr></thead><tbody id="ptab"></tbody></table></div>
+ </details>
+ <details class="c" id="sprtab" style="margin-top:16px"><summary style="font-weight:600;min-height:40px;cursor:pointer">Aspersores e bocais Rain Bird (catálogo)</summary>
+  <p class="muted" style="margin:0">Dados das tabelas métricas da Rain Bird (sem vento). Vazão do círculo completo; nos bocais de arco ajustável e MPR a vazão é proporcional ao arco. Nos rotores, o app escolhe o bocal de cada arco para casar a precipitação.</p>
+  <div class="scroll"><table><thead><tr><th>Produto</th><th>Bocal</th><th>Pressão (bar)</th><th>Raio (m)</th><th>Vazão 360° (m³/h)</th></tr></thead><tbody id="stab"></tbody></table></div>
+ </details>
  <details class="c" id="mycat" style="margin-top:16px"><summary style="font-weight:600;min-height:40px;cursor:pointer">Meus produtos (catálogo próprio)</summary>
   <p class="muted" style="margin:0">Cadastre emissores que não estão na lista. Eles aparecem para escolher em todas as áreas de plantio.</p>
   <div class="row2"><label class="muted">Tipo<select id="ct"><option value="bico">Bico gotejador</option><option value="mang">Mangueira gotejadora</option><option value="fita">Fita gotejadora</option><option value="micro">Microaspersor</option></select></label><label class="muted">Nome<input type="text" id="cn" placeholder="Ex.: Gotejador X 8 L/h"></label></div>
@@ -240,14 +248,45 @@ const $=s=>document.querySelector(s);
 const KEY='terrarega-v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fmt=(v,d=1)=>Number(v).toLocaleString('pt-BR',{maximumFractionDigits:d});
-const EM={spauto:{n:'Spray: escolher o melhor bocal',g:'spray'},sp24:{n:'Spray bocal 2,4 m',g:'spray',r:2.4,q:.24},sp30:{n:'Spray bocal 3,0 m',g:'spray',r:3,q:.36},sp37:{n:'Spray bocal 3,7 m',g:'spray',r:3.7,q:.6},sp46:{n:'Spray bocal 4,6 m',g:'spray',r:4.6,q:.84},
- mp:{n:'Bocal rotativo multijato 5 m',g:'rotativo',r:5,q:.3},ro7:{n:'Rotor 7 m',g:'rotor',r:7,q:.5},ro10:{n:'Rotor 10 m',g:'rotor',r:10,q:.9},ro14:{n:'Rotor 14 m',g:'rotor',r:14,q:2},
- mic:{n:'Microaspersor 1,5 m',g:'micro',r:1.5,q:.04},got:{n:'Gotejo (linhas a cada 40 cm)',g:'gotejo'}};
+const SB18='Corpo spray Rain Bird 1804-PRS (10 cm)',SB45='Corpo spray Rain Bird 1804-P45 (10 cm)';
+const EM={spauto:{n:'Spray: escolher o melhor bocal HE-VAN',g:'spray'},
+ hev8:{n:'Rain Bird HE-VAN-8 (arco ajustável)',g:'spray',adj:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,1.5,.19],[1.4,1.8,.22],[1.7,2.1,.25],[2.1,2.4,.27]]},
+ hev10:{n:'Rain Bird HE-VAN-10 (arco ajustável)',g:'spray',adj:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,2.1,.29],[1.4,2.4,.34],[1.7,2.7,.37],[2.1,3.1,.41]]},
+ hev12:{n:'Rain Bird HE-VAN-12 (arco ajustável)',g:'spray',adj:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,2.7,.38],[1.4,3,.44],[1.7,3.4,.49],[2.1,3.7,.54]]},
+ hev15:{n:'Rain Bird HE-VAN-15 (arco ajustável)',g:'spray',adj:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,3.4,.59],[1.4,3.7,.69],[1.7,4.3,.77],[2.1,4.6,.84]]},
+ mpr5:{n:'Rain Bird MPR 5 (Q/H/F)',g:'spray',fixed:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,1.1,.06],[1.5,1.3,.08],[2,1.5,.09],[2.1,1.5,.09]]},
+ mpr8:{n:'Rain Bird MPR 8 (Q/H/F)',g:'spray',fixed:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,1.7,.16],[1.5,2.1,.2],[2,2.4,.23],[2.1,2.4,.24]]},
+ mpr10:{n:'Rain Bird MPR 10 (Q/H/F)',g:'spray',fixed:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,2.1,.26],[1.5,2.4,.29],[2,3,.35],[2.1,3.1,.36]]},
+ mpr12:{n:'Rain Bird MPR 12 (Q/H/F)',g:'spray',fixed:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,2.7,.4],[1.5,3.2,.48],[2,3.6,.59],[2.1,3.7,.6]]},
+ mpr15:{n:'Rain Bird MPR 15 (Q/H/F)',g:'spray',fixed:1,pd:2.1,pmin:1,pmax:2.1,body:SB18,perf:[[1,3.4,.6],[1.5,3.9,.72],[2,4.5,.84],[2.1,4.6,.84]]},
+ rvan14:{n:'Rain Bird R-VAN14 (rotativo, arco ajustável)',g:'rotativo',adj:1,pd:2.8,pmin:2.1,pmax:3.8,body:SB45,perf:[[2.1,4,.25],[2.4,4,.254],[2.8,4.3,.277],[3.1,4.3,.289],[3.4,4.6,.32],[3.8,4.6,.329]]},
+ rvan18:{n:'Rain Bird R-VAN18 (rotativo, arco ajustável)',g:'rotativo',adj:1,pd:2.8,pmin:2.1,pmax:3.8,body:SB45,perf:[[2.1,4.9,.375],[2.4,4.9,.379],[2.8,5.2,.409],[3.1,5.2,.42],[3.4,5.5,.466],[3.8,5.5,.479]]},
+ rvan24:{n:'Rain Bird R-VAN24 (rotativo, arco ajustável)',g:'rotativo',adj:1,pd:3.1,pmin:2.1,pmax:3.8,body:SB45,perf:[[2.1,5.8,.534],[2.4,6.1,.572],[2.8,6.7,.711],[3.1,7,.79],[3.4,7.3,.82],[3.8,7.3,.85]]},
+ r3504:{n:'Rain Bird 3504 (rotor 4,6 a 10,7 m)',g:'rotor',pd:3,pmin:1.7,pmax:3.8,body:'Rotor Rain Bird 3504-PC',nzd:'2.0',noz:{'0.75':[[1.7,4.6,.12],[2,4.8,.13],[2.5,5.2,.16],[3,5.2,.17],[3.5,5.4,.19]],'1.0':[[1.7,6.1,.17],[2,6.2,.19],[2.5,6.4,.21],[3,6.4,.24],[3.5,6.6,.26],[3.8,6.7,.27]],'1.5':[[1.7,7,.24],[2,7,.26],[2.5,7,.3],[3,7.3,.33],[3.5,7.3,.36],[3.8,7.3,.37]],'2.0':[[1.7,8.2,.32],[2,8.2,.34],[2.5,8.2,.39],[3,8.2,.43],[3.8,8.5,.49]],'3.0':[[1.7,8.8,.49],[2,9.1,.53],[2.5,9.4,.6],[3,9.4,.67],[3.8,9.8,.74]],'4.0':[[1.7,9.4,.67],[2,9.7,.73],[2.5,10.1,.83],[3,10.6,.92],[3.8,10.7,1.04]]}},
+ r5004:{n:'Rain Bird 5004 (rotor, bocais Rain Curtain)',g:'rotor',pd:2.5,pmin:1.7,pmax:3.5,body:'Rotor Rain Bird 5004-PC',nzd:'2.0',noz:{'1.5':[[1.7,10.1,.25],[2,10.2,.28],[3.5,10.7,.37]],'2.0':[[1.7,10.7,.34],[2,10.8,.36],[3.5,11.3,.49]],'2.5':[[2,10.9,.44],[3.5,11.3,.6]],'3.0':[[2,11.2,.55],[3.5,12.2,.74]]}},
+ r5mpr25:{n:'Rain Bird 5004 com bocais MPR-25 (Q/T/H/F)',g:'rotor',fixed:1,pd:3.1,pmin:1.7,pmax:4.5,body:'Rotor Rain Bird 5004-PC',perf:[[1.7,7,.68],[2.4,7.3,.8],[3.1,7.6,.92],[3.8,7.6,1],[4.5,7.6,1.08]]},
+ mic:{n:'Microaspersor genérico 1,5 m',g:'micro',r:1.5,q:.04},got:{n:'Gotejo (linhas a cada 40 cm)',g:'gotejo'}};
+function ip(t,P){if(t.length===1)return[t[0][1],t[0][2]];if(P<=t[0][0])return[t[0][1],t[0][2]];for(let i=1;i<t.length;i++)if(P<=t[i][0]){const a=t[i-1],b=t[i],f=(P-a[0])/(b[0]-a[0]);return[a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f]}const l=t[t.length-1];return[l[1],l[2]]}
+function resolve(e,z){const P=+(z.pr||e.pd||2.1);if(!e.perf&&!e.noz)return Object.assign({},e,{P,hq:a=>e.q*a/360,nn:()=>''});
+ if(e.perf){const[r,q]=ip(e.perf,P);return Object.assign({},e,{P,r,q,hq:a=>q*a/360,nn:a=>e.fixed?({90:'Q',120:'T',180:'H',270:'Q+H',360:'F'}[a]||a+'°'):''})}
+ const nk=e.noz[z.nz]?z.nz:e.nzd,NZ=Object.fromEntries(Object.entries(e.noz).map(([k,t])=>[k,ip(t,P)])),[r,q]=NZ[nk];
+ const best=a=>{const tg=q*a/360;let bk=nk,bd=1e9;for(const[k,v]of Object.entries(NZ)){const d=Math.abs(v[1]-tg);if(d<bd){bd=d;bk=k}}return bk};
+ return Object.assign({},e,{P,r,q,nk,hq:a=>a===360?q:NZ[best(a)][1],nn:a=>a===360?nk:best(a)})}
 const GRP={spray:'Spray',rotativo:'Bocal rotativo',rotor:'Rotor',micro:'Microaspersão',gotejo:'Gotejo'};
 const BC={fixo:{n:'Bocais fixos 90°, 180°, 270°, 360°'},ajust:{n:'Bocal ajustável 0° a 360°'}};
-const OLD={spray:'spauto',rotor:'ro10',gotejo:'got'};
-const PIPE={pead:{n:'Tubo PEAD',c:'Conexões de compressão',d:[[20,16.6],[25,21],[32,27.2],[40,34],[50,42.6],[63,53.6]]},pemd:{n:'Tubo PEMD',c:'Conexões de compressão / espigão',d:[[16,13.6],[20,17],[25,21.4],[32,28],[40,35.2],[50,44]]},pvc:{n:'Cano PVC soldável',c:'Conexões soldáveis',d:[[20,17],[25,21.6],[32,27.8],[40,35.2],[50,44],[60,53.4]]}};
-function psize(f){const P=PIPE[S.cfg.pipe||'pead'],Q=f/3600;for(const[dn,id]of P.d){const v=Q/(Math.PI*(id/1000)**2/4);if(v<=1.5)return{dn,v}}const[dn,id]=P.d[P.d.length-1];return{dn,v:Q/(Math.PI*(id/1000)**2/4)}}
+const OLD={spray:'spauto',rotor:'r3504',gotejo:'got',sp24:'hev8',sp30:'hev10',sp37:'hev12',sp46:'hev15',mp:'rvan18',ro7:'r3504',ro10:'r3504',ro14:'r5004'};
+const mkSDR=(sdr,ds=[20,25,32,40,50,63])=>ds.map(d=>{const e=Math.max(2,Math.round(d/sdr*10)/10);return[d,+(d-2*e).toFixed(1)]});
+const PIPE={
+ pead10:{n:'PEAD PE100 PN10 (SDR 17)',c:'Conexões de compressão PP',d:mkSDR(17),pn:10,rug:.007},
+ pead16:{n:'PEAD PE100 PN16 (SDR 11)',c:'Conexões de compressão PP',d:mkSDR(11),pn:16,rug:.007},
+ pemd:{n:'PEMD PE80 PN8 (SDR 17)',c:'Conexões de compressão / espigão',d:mkSDR(17),pn:8,rug:.007},
+ pelbd20:{n:'PELBD / PEBD PN20 (2 bar)',c:'Conexões de inserção (espigão)',d:[[16,14.4],[20,18],[25,22.6],[32,29]],pn:2,rug:.007,ap:1},
+ pelbd30:{n:'PELBD / PEBD PN30 (3 bar)',c:'Conexões de inserção (espigão)',d:[[16,14],[20,17.6],[25,22],[32,28.4]],pn:3,rug:.007,ap:1},
+ pelbd40:{n:'PELBD / PEBD PN40 (4 bar)',c:'Conexões de inserção (espigão)',d:[[16,13.6],[20,17],[25,21.2],[32,27.2]],pn:4,rug:.007,ap:1},
+ pvc:{n:'PVC soldável água fria (PN 7,5)',c:'Conexões soldáveis',d:[[20,17],[25,21.6],[32,27.8],[40,35.2],[50,44],[60,53.4],[75,66.6],[85,75.6]],pn:7.5,rug:.0015}};
+const PIPEK=k=>PIPE[k]?k:k==='pead'?'pead10':'pead10';
+function hloss(Q,id,rug){const D=id/1000,v=Q/(Math.PI*D*D/4),Re=Math.max(1,v*D/1e-6),f=Re<2000?64/Re:.25/Math.log10(rug/1000/(3.7*D)+5.74/Re**.9)**2;return{v,hf100:f*100/D*v*v/19.62}}
+function psize(f){const P=PIPE[PIPEK(S.cfg.pipe)],Q=f/3600;for(const[dn,id]of P.d){const h=hloss(Q,id,P.rug);if(h.v<=1.5)return{dn,id,v:h.v,hf100:h.hf100}}const[dn,id]=P.d[P.d.length-1],h=hloss(Q,id,P.rug);return{dn,id,v:h.v,hf100:h.hf100}}
 const SB={pe:{n:'Com sobreposição (pé no pé)'},sem:{n:'Sem sobreposição'}};
 const REV={nada:{n:'Sem revestimento'},grama:{n:'Grama em placa'},canteiro:{n:'Canteiro com plantas'},cobertura:{n:'Só cobertura (pedra, casca)'},plantio:{n:'Plantio em linhas (pomar, café, etc.)'}};
 const COB={nenhuma:{n:'Nenhuma'},pinus:{n:'Casca de pinus',saco:'sacos de 50 L',f:20},pedrisco:{n:'Pedrisco',saco:'sacos de 20 kg',f:75,m:1},brita:{n:'Brita',saco:'sacos de 20 kg',f:75,m:1},seixo:{n:'Seixo de rio',saco:'sacos de 20 kg',f:80,m:1}};
@@ -356,9 +395,9 @@ function zoneSun(z){const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);let t=0,n=
  for(let x=Math.floor(Math.min(...xs))+.5;x<Math.max(...xs);x++)for(let y=Math.floor(Math.min(...ys))+.5;y<Math.max(...ys);y++)if(inP(x,y,z.pts)&&!inObs(x,y)){t+=sunH(x,y);n++}
  if(!n){const c=cen(z.pts);return sunH(c[0],c[1])}return t/n}
 const spc=(z,e)=>e.r*(z.sb==='sem'?1.4:1);
-function pick(z){if(z.em!=='spauto')return EM[z.em];const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);
+function pick(z){if(z.em!=='spauto')return resolve(EM[z.em]||EM.hev12,z);const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);
  const ms=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));let best=null;
- for(const k of['sp24','sp30','sp37','sp46']){const e=EM[k];if(e.r>Math.max(ms,2.4))continue;const n=heads(z,e).length;if(!best||n<=best.n)best={e,n}}return best.e}
+ for(const k of['hev8','hev10','hev12','hev15']){const e=resolve(EM[k],z);if(e.r>Math.max(ms,2.4))continue;const n=heads(z,e).length;if(!best||n<=best.n)best={e,n}}return best.e}
 function heads(z,e){if(e.g==='gotejo')return[];const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]),s=spc(z,e);
  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
  const tol=S.cfg.tol??.8,span=L=>{const v=L/s,b=Math.floor(v),f=v-b;return b===0?1:(f<.001||f<=tol)?b:b+1};
@@ -378,7 +417,7 @@ function calc(z){const A=area(z.pts),h=zoneSun(z),e=pick(z),xs=z.pts.map(p=>p[0]
  if(RW&&e.g==='gotejo'){gm=RW.len;flow=gm/.3*2/1000;pr=flow*1000/A}
  else if(RW&&e.g==='micro'){n=effN(z,RW);arcs={360:n};flow=n*e.q;pr=flow*1000/A;tubo=RW.len;hs=Object.assign([],{sx:RW.ep,sy:RW.el})}
  else if(e.g==='gotejo'){gm=A/.4;const g=gm/.3;flow=g*2/1000;pr=flow*1000/A}
- else{hs=heads(z,e);n=hs.length;hs.forEach(k=>arcs[k.arc]=(arcs[k.arc]||0)+1);flow=hs.reduce((s,k)=>s+e.q*k.arc/360,0);const sp=(hs.sx+hs.sy)/2;pr=e.q/(hs.sx*hs.sy)*1000;tubo=n*sp*1.1;  if(minSide<e.r*.8&&z.em!=='spauto')warn='Área estreita para este emissor: vai molhar fora. Prefira um raio menor ou gotejo.'}
+ else{hs=heads(z,e);n=hs.length;hs.forEach(k=>arcs[k.arc]=(arcs[k.arc]||0)+1);flow=hs.reduce((s,k)=>s+e.hq(k.arc),0);const sp=(hs.sx+hs.sy)/2;pr=e.q/(hs.sx*hs.sy)*1000;tubo=n*sp*1.1;  if(minSide<e.r*.8&&z.em!=='spauto')warn='Área estreita para este emissor: vai molhar fora. Prefira um raio menor ou gotejo.'}
  const fs=h>=6?1:h>=3?.75:.5,lam=S.cfg.et0*USO[z.uso].kc*fs,set=Math.max(1,Math.ceil(flow/S.cfg.vazao));
  const cls=h>=6?'Sol pleno':h>=3?'Meia-sombra':'Sombra';
  const sf=flow/set,rows=RW&&e.g==='micro'?RW.nr:e.g==='gotejo'?1:new Set(hs.map(k=>k.y.toFixed(1))).size,main=psize(sf),lat=psize(e.g==='gotejo'?sf:Math.min(sf,flow/Math.max(1,rows)));
@@ -473,7 +512,7 @@ function lists(){
    <div class="row2">${mg?'<span></span>':`<label class="muted">Tubo da carreira<select data-d="lat"><option value="16" ${z.dr.lat!=='20'?'selected':''}>Polietileno 16 mm</option><option value="20" ${z.dr.lat==='20'?'selected':''}>Polietileno 20 mm</option></select></label>`}<label class="muted">Água por planta por dia (L)<input type="number" min="0" data-d="lpd" value="${z.dr.lpd??20}"></label></div>
   </div>`})():''}
   ${z.irr===false||z.pz.rev==='plantio'?'':`<div class="row2"><select data-f="uso" aria-label="Uso">${opt(USO,z.uso)}</select><select data-f="em" aria-label="Emissor">${Object.entries(GRP).map(([g,gn])=>`<optgroup label="${gn}">${Object.entries(EM).filter(([,x])=>x.g===g).map(([k,x])=>`<option value="${k}" ${k===z.em?'selected':''}>${x.n}</option>`).join('')}</optgroup>`).join('')}</select></div>
-  ${EM[z.em].g==='gotejo'?'':`<div class="row2">${EM[z.em].g==='rotor'?'<span class="muted" style="align-self:center">Rotor: arco ajustável</span>':`<select data-f="bc" aria-label="Bocal">${opt(BC,z.bc)}</select>`}<select data-f="sb" aria-label="Sobreposição">${opt(SB,z.sb)}</select></div>`}`}
+  ${EM[z.em].g==='gotejo'?'':`<div class="row2"><label class="muted">Pressão no aspersor (bar)<input type="number" step="0.1" min="0.5" data-f="pr" value="${z.pr||EM[z.em].pd||2.1}"></label>${EM[z.em].noz?`<label class="muted">Bocal do círculo completo<select data-f="nz">${Object.keys(EM[z.em].noz).map(k=>`<option value="${k}" ${(z.nz||EM[z.em].nzd)===k?'selected':''}>${k}</option>`).join('')}</select></label>`:''}</div><select data-f="sb" aria-label="Sobreposição">${opt(SB,z.sb)}</select>`}`}
   <div class="sides"><span class="muted">Medidas dos lados (m)</span>${z.pts.map((p,j)=>{const q=z.pts[(j+1)%z.pts.length];return`<label class="muted">Lado ${j+1}<input type="number" step="0.1" min="0.5" data-side="${j}" value="${Math.hypot(q[0]-p[0],q[1]-p[1]).toFixed(1)}"></label>`}).join('')}</div>
   <div class="stats" data-s></div><div class="muted" data-a></div><div class="warn" data-w></div><button class="del" data-del>Excluir área</button></div>`).join(''):'<p class="muted">Nenhuma área ainda. Adicione pelas medidas aqui em cima ou use “Desenhar zona” no mapa.</p>';
  $('#marks').innerHTML=S.marks.length?S.marks.map(m=>`<div class="c" data-m="${m.id}"><div class="top"><span class="dot" style="background:${CAT[m.cat].c}">${CAT[m.cat].l}</span><select data-f="cat" aria-label="Tipo">${opt(CAT,m.cat)}</select></div>
@@ -486,14 +525,14 @@ function stats(){const tot={set:0,flow:0,gm:0,tubo:0,area:0,it:{},corpo:0,n:0,pp
   const W0=rowsFor(z),rwEl=el0&&el0.querySelector('[data-rw]');if(rwEl&&W0)rwEl.innerHTML=[[W0.nr,'carreiras'],[fmt(effN(z,W0),0),realOk(z,W0)?'plantas (com a contagem real)':'plantas pelo desenho'],[W0.cn.length&&!z.pz.cont?fmt(A0/(W0.ep*W0.el),0):'–','plantas pela conta rápida (área ÷ espaçamento)'],[fmt(W0.nr?effN(z,W0)/W0.nr:0,0),'plantas por carreira (média)'],[fmt(W0.len,0)+' m','de carreiras'],[fmt(A0?effN(z,W0)/A0*10000:0,0),'plantas por hectare'],[fmt(A0/10000,2)+' ha','área']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
   if(el0){el0.querySelector('[data-l]').textContent=L0.length?L0.map(([k,v])=>k+': '+fmt(v,2)).join(' · '):'Escolha o revestimento, a cobertura e a terra para calcular o material.'}
   if(z.irr===false){if(el0){const h=zoneSun(z);el0.querySelector('[data-s]').innerHTML=[[fmt(A0,1)+' m²','área'],[fmt(perim(z.pts),1)+' m','perímetro'],[fmt(h,1)+' h',h>=6?'Sol pleno':h>=3?'Meia-sombra':'Sombra']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');el0.querySelector('[data-a]').textContent='Área sem irrigação.';el0.querySelector('[data-w]').textContent=''}return}
-  if(W0&&z.pz.rev==='plantio'&&z.dr){const D=drip(z,W0,A0),P=PIPE[S.cfg.pipe||'pead'],sf=D.flow/D.set,mn=psize(sf),tq=S.marks.find(m=>m.cat==='torneira'),cz=cen(z.pts),mL=tq?Math.abs(tq.x-cz[0])+Math.abs(tq.y-cz[1]):10,hd=Math.max(0,(W0.nr-1)*W0.el);
+  if(W0&&z.pz.rev==='plantio'&&z.dr){const D=drip(z,W0,A0),P=PIPE[PIPEK(S.cfg.pipe)],sf=D.flow/D.set,mn=psize(sf),tq=S.marks.find(m=>m.cat==='torneira'),cz=cen(z.pts),mL=tq?Math.abs(tq.x-cz[0])+Math.abs(tq.y-cz[1]):10,hd=Math.max(0,(W0.nr-1)*W0.el);
    tot.set+=D.set;tot.area+=A0;tot.flow=Math.max(tot.flow,sf);
    const km=P.n+' '+mn.dn+' mm (m)';tot.pp[km]=(tot.pp[km]||0)+mL+hd;
    const it=D.mang?[[D.P.n+' (m)',Math.ceil(D.dm*MG())]]:[[D.P.n,Math.ceil(D.ne*MG())],['Tubo polietileno '+(z.dr.lat==='20'?'20':'16')+' mm para as carreiras (m)',Math.ceil(D.lm*MG())]];
    it.push(['Conector inicial de linha',Math.ceil(D.sg*MG())],['Final de linha / tampão',Math.ceil(D.sg*MG())]);if(D.P.t==='micro')it.push(['Microtubo + estaca para microaspersor',Math.ceil(D.ne*MG())]);
    it.forEach(([k,c])=>tot.it[k]=(tot.it[k]||0)+c);
    if(el0){el0.querySelector('[data-s]').innerHTML=[[fmt(D.flow,2),'m³/h no total'],[D.set,D.set>1?'setores':'setor'],[fmt(D.ne,0),D.mang?'gotejadores na mangueira':D.P.t==='micro'?'microaspersores':'bicos'],[fmt(D.qmax,0)+' L/h','na carreira mais carregada'],[fmt(D.hf,1)+' mca','perda nessa carreira'],[fmt(D.tmin,0)+' min','de rega por dia']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
-    el0.querySelector('[data-a]').textContent=`${D.P.n}. ${D.mang?D.lpc+' linha(s) por carreira':D.bpp+' por planta'}, ${fmt(D.pp,1)} L/h por planta. Perda permitida: ${fmt(D.allow,1)} mca. Linha principal e cabeceira: ${P.n} ${mn.dn} mm (${fmt(mn.v,1)} m/s), ${fmt(sf,2)} m³/h por setor.`;
+    el0.querySelector('[data-a]').textContent=`${D.P.n}. ${D.mang?D.lpc+' linha(s) por carreira':D.bpp+' por planta'}, ${fmt(D.pp,1)} L/h por planta. Perda permitida: ${fmt(D.allow,1)} mca. Linha principal e cabeceira: ${P.n} ${mn.dn} mm (DI ${fmt(mn.id,1)} mm), ${fmt(mn.v,1)} m/s, perda de ${fmt(mn.hf100,1)} m a cada 100 m, ${fmt(sf,2)} m³/h por setor.`;
     el0.querySelector('[data-w]').textContent=D.w.join(' ')}
    return}
   const r=calc(z),el=document.querySelector(`.c[data-z="${z.id}"]`),gt=r.e.g==='gotejo';
@@ -502,19 +541,20 @@ function stats(){const tot={set:0,flow:0,gm:0,tubo:0,area:0,it:{},corpo:0,n:0,pp
    [gt?fmt(r.gm,0)+' m':r.n,gt?'de gotejador':'emissores'],[fmt(r.flow,2),'m³/h no total'],[fmt(r.min,0)+' min','por dia']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
   el.querySelector('[data-w]').textContent=r.warn;
   el.querySelector('[data-a]').textContent=rowsFor(z)&&r.e.g==='micro'?`1 microaspersor por planta (${r.n}), nas carreiras, ${fmt(r.pr,1)} mm/h.`:rowsFor(z)&&r.e.g==='gotejo'?`Mangueira gotejadora em cada carreira (${fmt(r.gm,0)} m), ${fmt(r.pr,1)} mm/h.`:r.e.g==='gotejo'?`Gotejadores de 2 L/h a cada 30 cm, ${fmt(r.pr,0)} mm/h.`:
-   `${z.em==='spauto'?'Bocal escolhido: '+r.e.n.replace('Spray ','')+'. ':''}${r.e.g==='rotor'||z.bc==='ajust'?'Arcos a regular: ':'Bocais: '}${Object.entries(r.arcs).sort((a,b)=>a[0]-b[0]).map(([a,c])=>c+' × '+a+'°').join(', ')}. Espaçamento real ${fmt(r.sx,1)} × ${fmt(r.sy,1)} m, raio ${fmt(r.e.r,1)} m${Math.max(r.sx,r.sy)>spc(z,r.e)*1.01?` (esticado ${fmt((Math.max(r.sx,r.sy)/spc(z,r.e)-1)*100,0)}%)`:''}, ${fmt(r.pr,0)} mm/h.`;
-  const P=PIPE[S.cfg.pipe||'pead'];el.querySelector('[data-a]').textContent+=` Linha principal: ${P.n} ${r.main.dn} mm (${fmt(r.main.v,1)} m/s). ${r.e.g==='gotejo'?'Cabeceira':'Ramais'}: ${r.lat.dn} mm.`;
+   `${z.em==='spauto'?'Bocal escolhido: '+r.e.n.replace('Rain Bird ','')+'. ':''}A ${fmt(r.e.P,1)} bar: raio ${fmt(r.e.r,1)} m, ${fmt(r.e.q,2)} m³/h no círculo completo. ${Object.entries(r.arcs).sort((a,b)=>a[0]-b[0]).map(([a,c])=>c+' × '+a+'°'+(r.e.nn(+a)?' (bocal '+r.e.nn(+a)+')':'')).join(', ')}.${r.e.pmin&&(r.e.P<r.e.pmin||r.e.P>r.e.pmax)?' Atenção: pressão fora da faixa do produto ('+fmt(r.e.pmin,1)+' a '+fmt(r.e.pmax,1)+' bar).':''} Espaçamento real ${fmt(r.sx,1)} × ${fmt(r.sy,1)} m, raio ${fmt(r.e.r,1)} m${Math.max(r.sx,r.sy)>spc(z,r.e)*1.01?` (esticado ${fmt((Math.max(r.sx,r.sy)/spc(z,r.e)-1)*100,0)}%)`:''}, ${fmt(r.pr,0)} mm/h.`;
+  const P=PIPE[PIPEK(S.cfg.pipe)];el.querySelector('[data-a]').textContent+=` Linha principal: ${P.n} ${r.main.dn} mm (DI ${fmt(r.main.id,1)} mm), ${fmt(r.main.v,1)} m/s, perda de ${fmt(r.main.hf100,1)} m a cada 100 m. ${r.e.g==='gotejo'?'Cabeceira':'Ramais'}: ${r.lat.dn} mm.`;
   const km=P.n+' '+r.main.dn+' mm (m)',kl=P.n+' '+r.lat.dn+' mm (m)';tot.pp[km]=(tot.pp[km]||0)+r.mainL;tot.pp[kl]=(tot.pp[kl]||0)+r.tubo;
-  r.items=r.e.g==='gotejo'?[]:r.e.g==='rotor'?[[r.e.n+' (arco ajustável)',r.n]]:z.bc==='ajust'?[[r.e.n+' com bocal ajustável 0° a 360°',r.n]]:Object.entries(r.arcs).map(([a,c])=>[r.e.n+' com bocal '+a+'°',c]);
+  const bn=r.e.n.split(' (')[0];r.items=r.e.g==='gotejo'?[]:r.e.g==='micro'?[[r.e.n,r.n]]:r.e.noz?Object.entries(r.arcs).map(([a,c])=>[bn+' – bocal '+r.e.nn(+a),c]):r.e.fixed?Object.entries(r.arcs).map(([a,c])=>[bn+' – bocal '+r.e.nn(+a),c]):[[r.e.n,r.n]];
+  if(r.e.body&&r.n)r.items.push([r.e.body,r.n]);
   const RW1=rowsFor(z);if(RW1&&(r.e.g==='micro'||r.e.g==='gotejo')){const sg=RW1.rows.length;r.items=r.items.map(([k,c])=>[k,Math.ceil(c*MG())]);r.items.push(['Conector inicial de linha',Math.ceil(sg*MG())],['Final de linha / tampão',Math.ceil(sg*MG())]);if(r.e.g==='micro')r.items.push(['Microtubo + estaca para microaspersor',Math.ceil(r.n*MG())])}
-  r.items.forEach(([k,c])=>tot.it[k]=(tot.it[k]||0)+c);if(r.e.g==='spray'||r.e.g==='rotativo')tot.corpo+=r.n});
+  r.items.forEach(([k,c])=>tot.it[k]=(tot.it[k]||0)+c);});
  $('#tot').innerHTML=[[fmt(tot.area,0)+' m²','irrigados'],[tot.set,'setores (válvulas)'],[fmt(tot.flow,2)+' m³/h','maior setor'],[fmt(tot.pa,0)+' m²','área total medida']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
- const rows=[...Object.entries(tot.it).sort(),['Corpo de spray 10 cm (4")',tot.corpo],['Tubo gotejador 16 mm (m)',Math.ceil(tot.gm)],...Object.entries(tot.pp).sort().map(([k,v])=>[k,Math.ceil(v*1.1)]),['Válvula solenoide 1"',tot.set],[`Controlador de ${Math.max(tot.set,4)} estações`,tot.set?1:0],['Sensor de chuva',tot.set?1:0],[PIPE[S.cfg.pipe||'pead'].c+' e registros (aprox.)',tot.n*2+tot.set*4]].filter(r=>r[1]>0);
+ const rows=[...Object.entries(tot.it).sort(),['Tubo gotejador 16 mm (m)',Math.ceil(tot.gm)],...Object.entries(tot.pp).sort().map(([k,v])=>[k,Math.ceil(v*1.1)]),['Válvula solenoide 1"',tot.set],[`Controlador de ${Math.max(tot.set,4)} estações`,tot.set?1:0],['Sensor de chuva',tot.set?1:0],[PIPE[PIPEK(S.cfg.pipe)].c+' e registros (aprox.)',tot.n*2+tot.set*4]].filter(r=>r[1]>0);
  $('#mat').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('');
  window._rows=rows;const lr=Object.entries(tot.ld).sort();window._land=lr;$('#landw').hidden=!lr.length;$('#land').innerHTML=lr.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${fmt(r[1],2)}</td></tr>`).join('')}
 function wire(id,arr,key){$(id).addEventListener('input',e=>{const c=e.target.closest('.c'),f=e.target.dataset.f;if(e.target.dataset.side!==undefined)return;if(!c||!f)return;const it=S[arr].find(x=>x.id===c.dataset[key]);
  if(e.target.type==='checkbox'){it[f]=e.target.checked;save();draw();lists();return}
- it[f]=e.target.type==='number'?Math.max(.5,+e.target.value||.5):e.target.value;save();draw();if(f==='em')lists();else stats();
+ it[f]=e.target.type==='number'?Math.max(.5,+e.target.value||.5):e.target.value;save();draw();if(f==='em'){delete it.pr;delete it.nz;lists()}else stats();
  if(f==='cat'){const k=CAT[it.cat],d=c.querySelector('.dot');d.style.background=k.c;d.textContent=k.l}});
  $(id).addEventListener('click',e=>{if(!e.target.closest('[data-del]'))return;const c=e.target.closest('.c');S[arr]=S[arr].filter(x=>x.id!==c.dataset[key]);commit()})}
 $('#zones').addEventListener('change',e=>{const j=e.target.dataset.side;if(j===undefined)return;const z=S.zones.find(x=>x.id===e.target.closest('.c').dataset.z),v=+e.target.value;if(!z||!(v>=.5))return;
@@ -547,19 +587,21 @@ MO.addEventListener('input',()=>{S.cfg.date=S.cfg.date.slice(0,4)+'-'+String(MO.
 LA.addEventListener('change',()=>{const v=+LA.value;if(v>=-35&&v<=6){S.cfg.lat=v;commit()}});
 V.addEventListener('input',()=>{if(+V.value>0){S.cfg.vazao=+V.value;save();stats()}});
 E.addEventListener('input',()=>{if(+E.value>0){S.cfg.et0=+E.value;save();stats()}});
+$('#ptab').innerHTML=Object.values(PIPE).flatMap(P=>P.d.map(([dn,id])=>`<tr><td>${P.n}</td><td>${dn}</td><td>${fmt(id,1)}</td><td>${fmt(P.pn,1)} bar</td><td>${fmt(1.5*Math.PI*(id/1000)**2/4*3600,2)} m³/h</td></tr>`)).join('');
+$('#stab').innerHTML=Object.values(EM).filter(e=>e.perf||e.noz).flatMap(e=>(e.noz?Object.entries(e.noz):[['–',e.perf]]).map(([k,t])=>`<tr><td>${e.n}</td><td>${k}</td><td>${fmt(t[0][0],1)} a ${fmt(t[t.length-1][0],1)}</td><td>${fmt(t[0][1],1)} a ${fmt(t[t.length-1][1],1)}</td><td>${fmt(t[0][2],2)} a ${fmt(t[t.length-1][2],2)}</td></tr>`)).join('');
 function catList(){const c=PR.cat||{};$('#clist').innerHTML=Object.entries(c).map(([k,x])=>`<div class="top" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:6px"><span>${esc(x.n)} · ${fmt(x.q,2)} L/h${x.sp?' · '+fmt(x.sp*100,0)+' cm':''}</span><button class="del" data-cdel="${esc(k)}">Excluir</button></div>`).join('')}
 $('#cadd').addEventListener('click',()=>{const t=$('#ct').value,n=$('#cn').value.trim(),q=+$('#cq').value,sp=+$('#csp').value/100;if(!n||!(q>0)||((t==='mang'||t==='fita')&&!(sp>0))){xm('Preencha nome, vazão e, para mangueira/fita, o espaçamento.');$('#cn').focus();return}
  PR.cat=PR.cat||{};PR.cat['u'+Date.now()]={t,n,q,sp:sp||undefined,pmin:+$('#cpmin').value||.5,pmax:+$('#cpmax').value||3.5,pc:$('#cpc').checked,id:t==='fita'?16:13.6};['#cn','#cq','#csp'].forEach(i=>$(i).value='');save();catList();lists()});
 $('#clist').addEventListener('click',e=>{const k=e.target.dataset.cdel;if(!k)return;delete PR.cat[k];save();catList();lists()});catList();
 const MGI=$('#marg');MGI.value=S.cfg.marg??5;MGI.addEventListener('input',()=>{const v=+MGI.value;if(v>=0&&v<=50){S.cfg.marg=v;save();stats()}});
-const PI_=$('#pipe');PI_.value=S.cfg.pipe||'pead';PI_.addEventListener('change',()=>{S.cfg.pipe=PI_.value;save();stats()});
+const PI_=$('#pipe');PI_.innerHTML=opt(PIPE,'pead10');PI_.value=PIPEK(S.cfg.pipe);PI_.addEventListener('change',()=>{S.cfg.pipe=PI_.value;save();stats()});
 const TL=$('#tol');TL.value=Math.round((S.cfg.tol??.8)*100);MGI.value=S.cfg.marg??5;
 TL.addEventListener('input',()=>{const v=+TL.value;if(v>=0&&v<=95){S.cfg.tol=v/100;save();draw();stats()}});
 HT.addEventListener('change',()=>{S.cfg.heat=HT.checked;save();draw()});
 $('#copy').addEventListener('click',async e=>{const t='Projeto: '+S.name+'\n\nÁreas:\n'+S.zones.map(z=>`- ${z.name}: ${fmt(area(z.pts),1)} m², ${USO[z.uso].n}${z.plantas?' ('+z.plantas+')':''}`).join('\n')+'\n\nLista de material (Irrigaí)\n'+window._rows.map(r=>`${r[0]}: ${r[1]}`).join('\n')+(window._land&&window._land.length?'\n\nPaisagismo\n'+window._land.map(r=>`${r[0]}: ${fmt(r[1],2)}`).join('\n'):'');
  try{await navigator.clipboard.writeText(t);e.target.textContent='Copiada'}catch(x){e.target.textContent='Não deu para copiar'}setTimeout(()=>e.target.textContent='Copiar lista',2000)});
 const PS=$('#psel'),PN=$('#pname'),AU=$('#auso');AU.innerHTML=opt(USO,'grama');
-function loadInputs(){H.value=S.cfg.hour;D.value=S.cfg.date;LA.value=S.cfg.lat;V.value=S.cfg.vazao;E.value=S.cfg.et0;HT.checked=S.cfg.heat;MO.value=+S.cfg.date.slice(5,7);TL.value=Math.round((S.cfg.tol??.8)*100);PI_.value=S.cfg.pipe||'pead';
+function loadInputs(){H.value=S.cfg.hour;D.value=S.cfg.date;LA.value=S.cfg.lat;V.value=S.cfg.vazao;E.value=S.cfg.et0;HT.checked=S.cfg.heat;MO.value=+S.cfg.date.slice(5,7);TL.value=Math.round((S.cfg.tol??.8)*100);PI_.value=PIPEK(S.cfg.pipe);
  PN.value=S.name;PS.innerHTML=PR.list.map(p=>`<option value="${esc(p.id)}" ${p.id===S.id?'selected':''}>${esc(p.name)}</option>`).join('')}
 function openP(id){S=PR.list.find(p=>p.id===id)||PR.list[0];PR.cur=S.id;dayKey='';sel=null;draft=[];save();loadInputs();draw();ctx();lists()}
 const blank=()=>({id:'p'+Date.now(),name:'Projeto '+(PR.list.length+1),lot:false,cfg:{lat:S?S.cfg.lat:-23.5,date:today,hour:15,vazao:2,et0:5,heat:false,pipe:S?S.cfg.pipe||'pemd':'pemd',tol:.8},obs:[],zones:[],marks:[]});
