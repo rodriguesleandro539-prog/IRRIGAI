@@ -147,6 +147,7 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--sun)}
 .sides>span{grid-column:1/-1}
 .sides label{display:grid;gap:2px;font-size:13px}
 .rwinfo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.rwinfo div{background:var(--bg);border-radius:8px;padding:6px 8px}.rwinfo b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:22px;line-height:1.1}.rwinfo span{font-size:13px;color:var(--muted)}
+.rr summary{font-weight:600;min-height:40px;cursor:pointer}.rr td input{width:80px;min-height:40px}.rr td,.rr th{padding:6px 8px}
 .chk{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--water)}
 .pz{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:8px}.pz[open]{gap:8px}.pz summary{font-weight:600;cursor:pointer;min-height:32px}
 .pz label{display:grid;gap:3px}.pl{display:grid;gap:8px}.plr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:end;border-top:1px dashed var(--line);padding-top:6px}
@@ -195,6 +196,7 @@ td.n{text-align:right;font-weight:600;white-space:nowrap}
  <div class="net">
   <label>Vazão disponível na água (m³/h)<input type="number" id="vazao" step="0.1" min="0.2"></label>
   <label>Evapotranspiração do dia (mm)<input type="number" id="et0" step="0.5" min="1" max="10"></label>
+  <label>Margem de reposição (%)<input type="number" id="marg" step="1" min="0" max="50"></label>
   <label>Tubulação<select id="pipe"><option value="pead">Tubo PEAD</option><option value="pemd">Tubo PEMD</option><option value="pvc">Cano PVC soldável</option></select></label>
   <label>Sobra que se resolve esticando o espaçamento (%)<input type="number" id="tol" step="5" min="0" max="95"></label>
  </div>
@@ -252,15 +254,18 @@ function rowsFor(z){const p=z.pz;if(!p||p.rev!=='plantio')return null;const ep=M
  const key=JSON.stringify([z.pts,ep,el,mg,p.dir,p.ang,p.cont]);if(RWC.has(key))return RWC.get(key);
  let ang;if(!p.dir||p.dir==='auto'){let b=0;z.pts.forEach((q,i)=>{const r=z.pts[(i+1)%z.pts.length],L=Math.hypot(r[0]-q[0],r[1]-q[1]);if(L>b){b=L;ang=Math.atan2(r[1]-q[1],r[0]-q[0])}})}else{const br=(p.dir==='custom'?+p.ang||0:+p.dir)*R;ang=Math.atan2(-Math.cos(br),Math.sin(br))}
  const co=Math.cos(ang),si=Math.sin(ang),fw=([x,y])=>[x*co+y*si,-x*si+y*co],bk=([u,v])=>[u*co-v*si,u*si+v*co],Q=z.pts.map(fw),vs=Q.map(q=>q[1]);
- const rows=[],pl=[];let len=0,np=0,nr=0;const cap=20000;
+ const rows=[],pl=[],cn=[];let len=0,np=0,nr=0;const cap=20000;
  for(let v=Math.min(...vs)+mg;v<=Math.max(...vs)-mg+1e-6;v+=el){const xs=[];for(let i=0;i<Q.length;i++){const a=Q[i],b=Q[(i+1)%Q.length];if((a[1]>v)!==(b[1]>v))xs.push(a[0]+(v-a[1])*(b[0]-a[0])/(b[1]-a[1]))}
-  xs.sort((a,b)=>a-b);let any=false;for(let k=0;k+1<xs.length;k+=2){const u1=xs[k]+mg,u2=xs[k+1]-mg;if(u2-u1<ep*.5)continue;any=true;rows.push([bk([u1,v]),bk([u2,v])]);len+=u2-u1;const n=Math.floor((u2-u1)/ep+1e-9)+1;if(p.cont)continue;np+=n;if(pl.length<cap)for(let j=0;j<n;j++)pl.push(bk([u1+j*ep,v]))}
+  xs.sort((a,b)=>a-b);let any=false;for(let k=0;k+1<xs.length;k+=2){const u1=xs[k]+mg,u2=xs[k+1]-mg;if(u2-u1<ep*.5)continue;any=true;rows.push([bk([u1,v]),bk([u2,v])]);len+=u2-u1;const n=Math.floor((u2-u1)/ep+1e-9)+1;cn.push(p.cont?0:n);if(p.cont)continue;np+=n;if(pl.length<cap)for(let j=0;j<n;j++)pl.push(bk([u1+j*ep,v]))}
   if(any)nr++}
- const r={rows,pl,len,np,nr,ep,el};RWC.set(key,r);return r}
+ const r={rows,pl,len,np,nr,ep,el,cn};RWC.set(key,r);return r}
+const realOk=(z,W)=>z.pz.real&&z.pz.realN===W.rows.length;
+function effN(z,W){if(!realOk(z,W))return W.np;return W.cn.reduce((a,n,i)=>a+(z.pz.real[i]!=null&&z.pz.real[i]!==''?+z.pz.real[i]:n),0)}
+const MG=()=>1+(+(S.cfg.marg??5))/100;
 function land(z,A){const p=z.pz,o=[];
  if(p.rev==='plantio'){const W=rowsFor(z),cp=CROP[p.crop]||{};
   if(p.cont)o.push(['Sulco de plantio - '+(p.cult||'plantio')+' (m)',Math.round(W.len)],['Muda de '+(p.cult||'cana').toLowerCase()+' (t, aprox. 12 t/ha)',+(A/10000*12).toFixed(1)]);
-  else{o.push([(cp.seed?'Plantas: ':'Mudas: ')+(p.cult||'plantio em linhas'),W.np]);if(cp.seed)o.push(['Sementes de '+p.cult.toLowerCase()+' (sacos de 60 mil, aprox.)',Math.ceil(W.np*1.05/cp.seed)])}
+  else{const ne=effN(z,W);o.push([(cp.seed?'Plantas: ':'Mudas: ')+(p.cult||'plantio em linhas')+(cp.seed?'':' (com '+(S.cfg.marg??5)+'% de reposição)'),cp.seed?ne:Math.ceil(ne*MG())]);if(cp.seed)o.push(['Sementes de '+p.cult.toLowerCase()+' (sacos de 60 mil, aprox.)',Math.ceil(effN(z,W)*MG()/cp.seed)])}
   o.push(['Carreiras (linhas de plantio)',W.nr],['Comprimento total das carreiras (m)',Math.round(W.len)])}if(p.rev==='grama')o.push(['Grama em placa (m², com 5% de perda)',Math.ceil(A*1.05)]);
  if(p.rev==='canteiro')p.pl.forEach(x=>o.push(['Muda: '+(x.n||'sem nome'),x.q>0?+x.q:Math.ceil(A*(x.pc||100)/100/(((x.e||30)/100)**2))]));
  if(p.cob!=='nenhuma'&&COB[p.cob]){const c=COB[p.cob],v=A*(+p.cobcm||0)/100;o.push([c.n+' (m³)',+v.toFixed(2)],[c.n+' ('+c.saco+', aprox.)',Math.ceil(v*c.f)]);if(c.m)o.push(['Manta geotêxtil / bidim (m²)',Math.ceil(A*1.1)])}
@@ -331,7 +336,7 @@ function calc(z){const A=area(z.pts),h=zoneSun(z),e=pick(z),xs=z.pts.map(p=>p[0]
  let n=0,flow,pr,tubo=0,gm=0,warn='',hs=[],arcs={};
  const RW=rowsFor(z);
  if(RW&&e.g==='gotejo'){gm=RW.len;flow=gm/.3*2/1000;pr=flow*1000/A}
- else if(RW&&e.g==='micro'){n=RW.np;arcs={360:n};flow=n*e.q;pr=flow*1000/A;tubo=RW.len;hs=Object.assign([],{sx:RW.ep,sy:RW.el})}
+ else if(RW&&e.g==='micro'){n=effN(z,RW);arcs={360:n};flow=n*e.q;pr=flow*1000/A;tubo=RW.len;hs=Object.assign([],{sx:RW.ep,sy:RW.el})}
  else if(e.g==='gotejo'){gm=A/.4;const g=gm/.3;flow=g*2/1000;pr=flow*1000/A}
  else{hs=heads(z,e);n=hs.length;hs.forEach(k=>arcs[k.arc]=(arcs[k.arc]||0)+1);flow=hs.reduce((s,k)=>s+e.q*k.arc/360,0);const sp=(hs.sx+hs.sy)/2;pr=e.q/(hs.sx*hs.sy)*1000;tubo=n*sp*1.1;  if(minSide<e.r*.8&&z.em!=='spauto')warn='Área estreita para este emissor: vai molhar fora. Prefira um raio menor ou gotejo.'}
  const fs=h>=6?1:h>=3?.75:.5,lam=S.cfg.et0*USO[z.uso].kc*fs,set=Math.max(1,Math.ceil(flow/S.cfg.vazao));
@@ -416,7 +421,8 @@ function lists(){
    <div class="row2"><label class="muted">Direção das linhas<select data-p="dir">${DIRS.map(([v,t])=>`<option value="${v}" ${String(z.pz.dir||'auto')===v?'selected':''}>${t}</option>`).join('')}</select></label><label class="muted">Afastamento da divisa (m)<input type="number" step="0.1" min="0" data-p="mg" value="${z.pz.mg??''}" placeholder="metade do entre linhas"></label></div>
    ${z.pz.dir==='custom'?`<label class="muted">Ângulo das linhas: <b data-angt>${z.pz.ang||0}°</b> a partir do Norte<input type="range" min="0" max="179" step="1" data-p="ang" value="${z.pz.ang||0}"></label>`:''}
    ${window._scrUp?`<button data-align>Alinhar carreiras com o giro do mapa</button>`:''}
-   <div class="rwinfo" data-rw></div>`:''}
+   <div class="rwinfo" data-rw></div>
+   ${(()=>{const W=rowsFor(z);if(!W||!W.rows.length||z.pz.cont)return'';const ok=realOk(z,W);return`<details class="rr"><summary>Ajustar carreira por carreira (contagem real)</summary><p class="muted" style="margin:4px 0">Digite só onde o plantado foi diferente do calculado. Em branco, vale o calculado.</p><div class="scroll"><table><thead><tr><th>Carreira</th><th>Compr.</th><th>Calculado</th><th>Real</th></tr></thead><tbody>${W.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${fmt(Math.hypot(r[1][0]-r[0][0],r[1][1]-r[0][1]),1)} m</td><td>${W.cn[i]}</td><td><input type="number" min="0" inputmode="numeric" data-rr="${i}" value="${ok&&z.pz.real[i]!=null?esc(z.pz.real[i]):''}" placeholder="${W.cn[i]}" aria-label="Plantas reais na carreira ${i+1}"></td></tr>`).join('')}</tbody></table></div>${ok?'<button data-rrclr>Limpar contagem real</button>':''}</details>`})()}`:''}
    <div class="row2"><label class="muted">Cobertura do solo<select data-p="cob">${opt(COB,z.pz.cob)}</select></label><label class="muted">Camada da cobertura (cm)<input type="number" data-p="cobcm" value="${z.pz.cobcm}" min="0"></label></div>
    <div class="row2"><label class="muted">Terra / substrato (cm)<input type="number" data-p="terra" value="${z.pz.terra}" min="0"></label><label class="muted">Adubo (g por m²)<input type="number" data-p="adubo" value="${z.pz.adubo}" min="0"></label></div>
    <div class="muted" data-l></div>
@@ -432,7 +438,7 @@ function lists(){
  stats()}
 function stats(){const tot={set:0,flow:0,gm:0,tubo:0,area:0,it:{},corpo:0,n:0,pp:{},ld:{},pa:0};
  S.zones.forEach(z=>{if(!z.pz)z.pz=pz0();const A0=area(z.pts),L0=land(z,A0),el0=document.querySelector(`.c[data-z="${z.id}"]`);tot.pa+=A0;L0.forEach(([k,v])=>tot.ld[k]=(tot.ld[k]||0)+v);
-  const W0=rowsFor(z),rwEl=el0&&el0.querySelector('[data-rw]');if(rwEl&&W0)rwEl.innerHTML=[[W0.nr,'carreiras'],[fmt(W0.np,0),'plantas'],[fmt(W0.nr?W0.np/W0.nr:0,0),'plantas por carreira (média)'],[fmt(W0.len,0)+' m','de carreiras'],[fmt(A0?W0.np/A0*10000:0,0),'plantas por hectare'],[fmt(A0/10000,2)+' ha','área']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+  const W0=rowsFor(z),rwEl=el0&&el0.querySelector('[data-rw]');if(rwEl&&W0)rwEl.innerHTML=[[W0.nr,'carreiras'],[fmt(effN(z,W0),0),realOk(z,W0)?'plantas (com a contagem real)':'plantas pelo desenho'],[W0.cn.length&&!z.pz.cont?fmt(A0/(W0.ep*W0.el),0):'–','plantas pela conta rápida (área ÷ espaçamento)'],[fmt(W0.nr?effN(z,W0)/W0.nr:0,0),'plantas por carreira (média)'],[fmt(W0.len,0)+' m','de carreiras'],[fmt(A0?effN(z,W0)/A0*10000:0,0),'plantas por hectare'],[fmt(A0/10000,2)+' ha','área']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
   if(el0){el0.querySelector('[data-l]').textContent=L0.length?L0.map(([k,v])=>k+': '+fmt(v,2)).join(' · '):'Escolha o revestimento, a cobertura e a terra para calcular o material.'}
   if(z.irr===false){if(el0){const h=zoneSun(z);el0.querySelector('[data-s]').innerHTML=[[fmt(A0,1)+' m²','área'],[fmt(perim(z.pts),1)+' m','perímetro'],[fmt(h,1)+' h',h>=6?'Sol pleno':h>=3?'Meia-sombra':'Sombra']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');el0.querySelector('[data-a]').textContent='Área sem irrigação.';el0.querySelector('[data-w]').textContent=''}return}
   const r=calc(z),el=document.querySelector(`.c[data-z="${z.id}"]`),gt=r.e.g==='gotejo';
@@ -445,6 +451,7 @@ function stats(){const tot={set:0,flow:0,gm:0,tubo:0,area:0,it:{},corpo:0,n:0,pp
   const P=PIPE[S.cfg.pipe||'pead'];el.querySelector('[data-a]').textContent+=` Linha principal: ${P.n} ${r.main.dn} mm (${fmt(r.main.v,1)} m/s). ${r.e.g==='gotejo'?'Cabeceira':'Ramais'}: ${r.lat.dn} mm.`;
   const km=P.n+' '+r.main.dn+' mm (m)',kl=P.n+' '+r.lat.dn+' mm (m)';tot.pp[km]=(tot.pp[km]||0)+r.mainL;tot.pp[kl]=(tot.pp[kl]||0)+r.tubo;
   r.items=r.e.g==='gotejo'?[]:r.e.g==='rotor'?[[r.e.n+' (arco ajustável)',r.n]]:z.bc==='ajust'?[[r.e.n+' com bocal ajustável 0° a 360°',r.n]]:Object.entries(r.arcs).map(([a,c])=>[r.e.n+' com bocal '+a+'°',c]);
+  const RW1=rowsFor(z);if(RW1&&(r.e.g==='micro'||r.e.g==='gotejo')){const sg=RW1.rows.length;r.items=r.items.map(([k,c])=>[k,Math.ceil(c*MG())]);r.items.push(['Conector inicial de linha',Math.ceil(sg*MG())],['Final de linha / tampão',Math.ceil(sg*MG())]);if(r.e.g==='micro')r.items.push(['Microtubo + estaca para microaspersor',Math.ceil(r.n*MG())])}
   r.items.forEach(([k,c])=>tot.it[k]=(tot.it[k]||0)+c);if(r.e.g==='spray'||r.e.g==='rotativo')tot.corpo+=r.n});
  $('#tot').innerHTML=[[fmt(tot.area,0)+' m²','irrigados'],[tot.set,'setores (válvulas)'],[fmt(tot.flow,2)+' m³/h','maior setor'],[fmt(tot.pa,0)+' m²','área total medida']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
  const rows=[...Object.entries(tot.it).sort(),['Corpo de spray 10 cm (4")',tot.corpo],['Tubo gotejador 16 mm (m)',Math.ceil(tot.gm)],...Object.entries(tot.pp).sort().map(([k,v])=>[k,Math.ceil(v*1.1)]),['Válvula solenoide 1"',tot.set],[`Controlador de ${Math.max(tot.set,4)} estações`,tot.set?1:0],['Sensor de chuva',tot.set?1:0],[PIPE[S.cfg.pipe||'pead'].c+' e registros (aprox.)',tot.n*2+tot.set*4]].filter(r=>r[1]>0);
@@ -466,10 +473,12 @@ $('#zones').addEventListener('input',e=>{const t=e.target,z=zOf(t);if(!z)return;
   if(k==='crop'){const cp=CROP[t.value];if(cp&&cp.el){z.pz.ep=cp.ep;z.pz.el=cp.el;z.pz.cult=cp.n;z.pz.cont=cp.cont?1:0}else z.pz.cont=0}
   if(k==='rev'&&t.value==='plantio'){if(z.pz.ep==null)z.pz.ep=5;if(z.pz.el==null)z.pz.el=6;if(!z.pz.dir)z.pz.dir='auto';if(z.uso==='grama')z.uso='pomar';if(z.em==='spauto')z.em='mic'}
   save();draw();window._showZ&&window._showZ();if(t.tagName==='SELECT')lists();else stats();return}
+ if(t.dataset.rr!==undefined){const W=rowsFor(z);if(!W)return;if(!realOk(z,W)){z.pz.real={};z.pz.realN=W.rows.length}const i=+t.dataset.rr;if(t.value==='')delete z.pz.real[i];else z.pz.real[i]=Math.max(0,Math.round(+t.value));save();stats();return}
  if(t.dataset.k){const j=+t.closest('.plr').dataset.j,k=t.dataset.k;z.pz.pl[j][k]=t.type==='number'?Math.max(0,+t.value||0):t.value;save();stats()}});
 $('#zones').addEventListener('click',e=>{const z=zOf(e.target);if(!z)return;
  if(e.target.closest('[data-pladd]')){z.pz.pl.push({n:'',e:30,pc:100,q:0});save();lists();const r=document.querySelectorAll(`.c[data-z="${z.id}"] .plr input[data-k="n"]`);r[r.length-1]?.focus()}
  if(e.target.closest('[data-align]')&&window._scrUp){z.pz.dir='custom';z.pz.ang=window._scrUp();save();draw();lists();window._showZ&&window._showZ();return}
+ if(e.target.closest('[data-rrclr]')){z.pz.real={};save();lists();return}
  if(e.target.closest('[data-pldel]')){z.pz.pl.splice(+e.target.closest('.plr').dataset.j,1);save();lists()}});wire('#marks','marks','m');wire('#obs','obs','o');
 
 function commit(){S.zones.forEach(z=>{if(!z.pz)z.pz=pz0();if(!z.init){applyDef(z);z.init=1}});save();draw();lists()}
@@ -482,8 +491,9 @@ MO.addEventListener('input',()=>{S.cfg.date=S.cfg.date.slice(0,4)+'-'+String(MO.
 LA.addEventListener('change',()=>{const v=+LA.value;if(v>=-35&&v<=6){S.cfg.lat=v;commit()}});
 V.addEventListener('input',()=>{if(+V.value>0){S.cfg.vazao=+V.value;save();stats()}});
 E.addEventListener('input',()=>{if(+E.value>0){S.cfg.et0=+E.value;save();stats()}});
+const MGI=$('#marg');MGI.value=S.cfg.marg??5;MGI.addEventListener('input',()=>{const v=+MGI.value;if(v>=0&&v<=50){S.cfg.marg=v;save();stats()}});
 const PI_=$('#pipe');PI_.value=S.cfg.pipe||'pead';PI_.addEventListener('change',()=>{S.cfg.pipe=PI_.value;save();stats()});
-const TL=$('#tol');TL.value=Math.round((S.cfg.tol??.8)*100);
+const TL=$('#tol');TL.value=Math.round((S.cfg.tol??.8)*100);MGI.value=S.cfg.marg??5;
 TL.addEventListener('input',()=>{const v=+TL.value;if(v>=0&&v<=95){S.cfg.tol=v/100;save();draw();stats()}});
 HT.addEventListener('change',()=>{S.cfg.heat=HT.checked;save();draw()});
 $('#copy').addEventListener('click',async e=>{const t='Projeto: '+S.name+'\n\nÁreas:\n'+S.zones.map(z=>`- ${z.name}: ${fmt(area(z.pts),1)} m², ${USO[z.uso].n}${z.plantas?' ('+z.plantas+')':''}`).join('\n')+'\n\nLista de material (Irrigaí)\n'+window._rows.map(r=>`${r[0]}: ${r[1]}`).join('\n')+(window._land&&window._land.length?'\n\nPaisagismo\n'+window._land.map(r=>`${r[0]}: ${fmt(r[1],2)}`).join('\n'):'');
