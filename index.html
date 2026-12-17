@@ -49,9 +49,40 @@ header p{margin:0;color:#b9d6c4;font-size:15px}
 <div class="proj">
  <label>Projeto<select id="psel"></select></label>
  <label>Nome do projeto / cliente<input type="text" id="pname"></label>
+ <button id="mmOpen" class="mmbig" hidden>Modo medir no satélite</button>
  <div class="pb"><button id="pnew">Novo projeto</button><button id="pdel" class="del">Excluir projeto</button></div>
  <div class="pb"><button id="xkml">Baixar mapa (KML)</button><button id="xbak">Baixar projeto (backup)</button><label class="filebtn">Importar mapa ou projeto<input type="file" id="ximp" accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/json"></label></div>
  <div class="muted" id="xmsg"></div>
+</div>
+<style>
+.mmbig{grid-column:1/-1;background:var(--deep);color:#fff;border-color:var(--deep);font-weight:600;font-size:17px;min-height:52px}
+#mm{position:fixed;inset:0;z-index:3000;background:#0d1712;display:flex;flex-direction:column}
+#mm[hidden]{display:none}
+#mmMap{flex:1;min-height:0}
+.mmtop{position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:1000;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.mmtop>*{pointer-events:auto}
+.mmtop button{min-height:40px;padding:0 12px;font-size:15px;box-shadow:0 1px 4px #0006}
+.mmtop .on{background:var(--deep);color:#fff;border-color:var(--deep)}
+.mmbox{background:var(--card);color:var(--ink);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px;box-shadow:0 -2px 8px #0005}
+.mmnum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mmnum div{background:var(--bg);border-radius:8px;padding:6px 8px}.mmnum b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:24px;line-height:1.05}.mmnum span{font-size:12px;color:var(--muted)}
+.mmbt{display:flex;gap:6px;flex-wrap:wrap}.mmbt button{flex:1 1 auto;min-height:44px}.mmbt .pri{background:var(--water);color:#fff;border-color:var(--water)}
+.mmv{width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #1479c4;box-shadow:0 1px 3px #0008}
+.mmmid{width:18px;height:18px;border-radius:50%;background:#ffffffcc;border:2px dashed #1479c4;color:#1479c4;font:700 14px/14px sans-serif;text-align:center}
+.mml{background:#11382aee;color:#fff;font:600 13px/1 Barlow,sans-serif;padding:4px 6px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block}
+.mmcross{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;z-index:900;pointer-events:none}
+</style>
+<div id="mm" hidden>
+ <div style="position:relative;flex:1;display:flex;min-height:0">
+  <div id="mmMap" style="flex:1"></div>
+  <svg class="mmcross" id="mmCross" viewBox="0 0 30 30" hidden><path d="M15 2v10M15 18v10M2 15h10M18 15h10" stroke="#fff" stroke-width="4"/><path d="M15 2v10M15 18v10M2 15h10M18 15h10" stroke="#e0532f" stroke-width="2"/></svg>
+  <div class="mmtop"><button id="mmClose">✕ Fechar</button><button id="mmA" class="on">Área</button><button id="mmD">Distância</button><button id="mmFol">Seguir GPS</button><button id="mmMir">Mira</button></div>
+ </div>
+ <div class="mmbox">
+  <div class="mmnum"><div><b id="mmArea">–</b><span id="mmAreaL">área</span></div><div><b id="mmPer">–</b><span id="mmPerL">perímetro</span></div><div><b id="mmPts">0</b><span>pontos</span></div></div>
+  <div class="muted" id="mmMsg">Toque no mapa em cada canto da área. Arraste um ponto para corrigir; toque no + entre dois pontos para criar um novo.</div>
+  <div class="mmbt"><button id="mmHere">Ponto onde estou</button><button id="mmCen" hidden>Ponto na mira</button><button id="mmUndo">Desfazer</button><button id="mmClr">Limpar</button><button id="mmSave" class="pri">Salvar como área</button></div>
+ </div>
 </div>
 <style>
 #wiz{margin-top:12px}#wiz summary{font-weight:600;min-height:40px;cursor:pointer;font-size:17px}
@@ -71,7 +102,7 @@ header p{margin:0;color:#b9d6c4;font-size:15px}
   <button id="papply">Aplicar às áreas que já existem</button>
  </div>
  <div class="step" id="wstep">2. Marque a área</div>
- <div class="seg wgo"><button id="wGps">Andar com GPS</button><button id="wSat">Marcar no satélite</button><button id="wMed">Digitar medidas</button><button id="wImp">Importar mapa</button></div>
+ <div class="seg wgo"><button id="wMM">Modo medir</button><button id="wGps">Andar com GPS</button><button id="wSat">Marcar no satélite</button><button id="wMed">Digitar medidas</button><button id="wImp">Importar mapa</button></div>
 </details>
 <style>
 .gps{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
@@ -679,7 +710,7 @@ function renderWiz(){const t=S.tipo||'';document.querySelectorAll('#tipo button'
  $('#wstep').textContent=(t==='plantio'?'3':'2')+'. Marque a área';CR.value=S.crop||'custom';PD.value=S.dir||'auto';const cp=CROP[S.crop||'custom'];PEL.value=S.el??cp.el??6;PEP.value=S.ep??cp.ep??5;
  $('#wizS').textContent=(TIPO[t]||'escolha o tipo')+(t==='plantio'&&S.crop&&S.crop!=='custom'?' · '+CROP[S.crop].n:'');
  if(S.dir==='custom')PD.querySelector('option[value="custom"]').textContent='Ângulo livre ('+(S.ang||0)+'°)';
- const ng=$('#gps').hidden;$('#wGps').hidden=ng;$('#walign').hidden=ng;$('#wSat').hidden=ng;if(!S.zones.length)$('#wiz').open=true}
+ const ng=$('#gps').hidden;$('#wMM').hidden=ng;$('#wGps').hidden=ng;$('#walign').hidden=ng;$('#wSat').hidden=ng;if(!S.zones.length)$('#wiz').open=true}
 $('#tipo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tipo=b.dataset.t;save();renderWiz()});
 CR.addEventListener('change',()=>{S.crop=CR.value;const cp=CROP[S.crop];if(cp.el){S.el=cp.el;S.ep=cp.ep}save();renderWiz()});
 PD.addEventListener('change',()=>{S.dir=PD.value;save();renderWiz()});
@@ -732,6 +763,53 @@ if(window.L&&window.self===window.top){$('#gps').hidden=false;
  $('#gClose').onclick=()=>{if(g.length<3){$('#ginfo').textContent='Marque pelo menos 3 cantos.';return}setO(g[0]);
   S.zones.push({id:'z'+Date.now(),name:'Área '+(S.zones.length+1),plantas:'',uso:'grama',em:'spauto',bc:'fixo',sb:'pe',irr:true,pz:pz0(),pts:g.map(p=>toM(p[0],p[1]))});g=[];rd();commit();$('#zones').scrollIntoView({behavior:'smooth'})};
  const oc=commit;commit=function(){oc();showZ()};const op=openP;openP=function(id){op(id);g=[];rd();showZ();if(S.origin)map.setView([S.origin.lat,S.origin.lng],19)};
+ /* MODO MEDIR */
+ const needTurf=()=>window.turf?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+ let mm=null,mp=[],mmode='area',mfol=false,mmir=false,mL=null,mV=null,mLab=null,mMe=null,mAc=null,mmEsri=false;
+ const fmtL=m=>m>=1000?fmt(m/1000,2)+' km':fmt(m,m<10?2:1)+' m',fmtA=a=>a>=10000?fmt(a/10000,3)+' ha':fmt(a,a<100?1:0)+' m²';
+ const segLen=(a,b)=>window.turf?turf.distance([a[1],a[0]],[b[1],b[0]],{units:'meters'}):Math.hypot((b[1]-a[1])*111320*Math.cos(a[0]*R),(b[0]-a[0])*111320);
+ function mmDraw(){if(!mm)return;mL.clearLayers();mV.clearLayers();mLab.clearLayers();const n=mp.length,cl=mmode==='area'&&n>=3;
+  if(n>=2)(cl?L.polygon(mp,{color:'#4fb3ff',weight:3,fillOpacity:.22}):L.polyline(mp,{color:'#4fb3ff',weight:3})).addTo(mL);
+  let per=0;const segs=[];for(let i=0;i<n-(cl?0:1);i++){const a=mp[i],b=mp[(i+1)%n],d=segLen(a,b);per+=d;segs.push([a,b,d,i])}
+  segs.forEach(([a,b,d,i])=>{const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];L.marker(m,{icon:L.divIcon({className:'',html:`<span class="mml">${fmtL(d)}</span>`,iconSize:[0,0]}),interactive:false}).addTo(mLab);
+   const h=L.marker(m,{icon:L.divIcon({className:'',html:'<div class="mmmid">+</div>',iconSize:[18,18],iconAnchor:[9,-8]})}).addTo(mV);h.on('click',e=>{L.DomEvent.stop(e);mp.splice(i+1,0,m);mmDraw()})});
+  mp.forEach((q,i)=>{const mk=L.marker(q,{draggable:true,icon:L.divIcon({className:'',html:'<div class="mmv"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(mV);
+   mk.on('drag',e=>{const ll=e.target.getLatLng();mp[i]=[ll.lat,ll.lng];mmLive()});mk.on('dragend',()=>mmDraw());mk.on('click',e=>L.DomEvent.stop(e))});
+  mmNums(per,cl)}
+ function mmLive(){mL.clearLayers();mLab.clearLayers();const n=mp.length,cl=mmode==='area'&&n>=3;if(n>=2)(cl?L.polygon(mp,{color:'#4fb3ff',weight:3,fillOpacity:.22}):L.polyline(mp,{color:'#4fb3ff',weight:3})).addTo(mL);
+  let per=0;for(let i=0;i<n-(cl?0:1);i++){const a=mp[i],b=mp[(i+1)%n],d=segLen(a,b);per+=d;L.marker([(a[0]+b[0])/2,(a[1]+b[1])/2],{icon:L.divIcon({className:'',html:`<span class="mml">${fmtL(d)}</span>`,iconSize:[0,0]}),interactive:false}).addTo(mLab)}mmNums(per,cl)}
+ function mmNums(per,cl){const ar=cl&&window.turf?turf.area(turf.polygon([[...mp.map(q=>[q[1],q[0]]),[mp[0][1],mp[0][0]]]])):cl?area(mp.map(q=>ll2m0(q))):0;
+  $('#mmArea').textContent=mmode==='area'?(cl?fmtA(ar):'–'):fmtL(per);$('#mmAreaL').textContent=mmode==='area'?'área':'distância total';
+  $('#mmPer').textContent=mmode==='area'?(mp.length>=2?fmtL(per):'–'):(mp.length?fmtL(mp.length>=2?segLen(mp[mp.length-2],mp[mp.length-1]):0):'–');$('#mmPerL').textContent=mmode==='area'?'perímetro':'último trecho';
+  $('#mmPts').textContent=mp.length;$('#mmSave').hidden=mmode!=='area'}
+ const ll2m0=q=>[q[1]*111320*Math.cos(q[0]*R),-q[0]*111320];
+ async function mmOpen(){$('#mm').hidden=false;document.body.style.overflow='hidden';needTurf().then(mmDraw).catch(()=>{});
+  if(!mm){mm=L.map('mmMap',{rotate:true,touchRotate:true,bearing:S.bearing||0,rotateControl:{closeOnZeroBearing:false,position:'bottomleft'},zoomControl:false});
+   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17,attribution:'Imagens © Esri'}).addTo(mm);
+   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:17}).addTo(mm);
+   L.control.zoom({position:'bottomright'}).addTo(mm);mL=L.layerGroup().addTo(mm);mV=L.layerGroup().addTo(mm);mLab=L.layerGroup().addTo(mm);
+   mm.on('click',e=>{if(mmir)return;mp.push([e.latlng.lat,e.latlng.lng]);mmDraw()});
+   mm.on('dragstart',()=>{if(mfol){mfol=false;$('#mmFol').classList.remove('on')}})}
+  const c=fix?[fix.lat,fix.lng]:map.getCenter();mm.setView(c.lat!=null?[c.lat,c.lng]:c,fix?19:map.getZoom());setTimeout(()=>mm.invalidateSize(),50);mmDraw()}
+ const mmGps=()=>{if(!mm||!fix||$('#mm').hidden)return;const ll=[fix.lat,fix.lng];if(!mMe){mMe=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2a7fff',fillOpacity:1,interactive:false}).addTo(mm);mAc=L.circle(ll,{radius:fix.acc,color:'#2a7fff',weight:1,fillOpacity:.12,interactive:false}).addTo(mm)}else{mMe.setLatLng(ll);mAc.setLatLng(ll).setRadius(fix.acc)}if(mfol)mm.panTo(ll)};
+ setInterval(mmGps,1000);
+ $('#mmOpen').hidden=false;$('#mmOpen').onclick=mmOpen;$('#wMM').onclick=mmOpen;
+ $('#mmClose').onclick=()=>{$('#mm').hidden=true;document.body.style.overflow=''};
+ $('#mmA').onclick=()=>{mmode='area';$('#mmA').classList.add('on');$('#mmD').classList.remove('on');mmDraw()};
+ $('#mmD').onclick=()=>{mmode='dist';$('#mmD').classList.add('on');$('#mmA').classList.remove('on');mmDraw()};
+ $('#mmFol').onclick=()=>{mfol=!mfol;$('#mmFol').classList.toggle('on',mfol);if(mfol&&fix)mm.setView([fix.lat,fix.lng],Math.max(mm.getZoom(),18))};
+ $('#mmMir').onclick=()=>{mmir=!mmir;$('#mmMir').classList.toggle('on',mmir);$('#mmCross').hidden=!mmir;$('#mmCen').hidden=!mmir;$('#mmMsg').textContent=mmir?'Arraste o mapa até a mira ficar no canto e toque em “Ponto na mira”.':'Toque no mapa em cada canto da área. Arraste um ponto para corrigir; toque no + entre dois pontos para criar um novo.'};
+ $('#mmCen').onclick=()=>{const c=mm.getCenter();mp.push([c.lat,c.lng]);mmDraw()};
+ $('#mmUndo').onclick=()=>{mp.pop();mmDraw()};
+ let mClr=0;$('#mmClr').onclick=e=>{if(Date.now()-mClr>3000){mClr=Date.now();e.target.textContent='Tocar de novo';setTimeout(()=>e.target.textContent='Limpar',3000);return}mp=[];e.target.textContent='Limpar';mmDraw()};
+ let mBusy=false;$('#mmHere').onclick=()=>{if(mBusy)return;if(!fix){$('#mmMsg').textContent='Ainda sem sinal de GPS. Espere o ponto azul aparecer.';return}
+  mBusy=true;const b=$('#mmHere'),sm=[],t0=Date.now(),T=10;const id=navigator.geolocation.watchPosition(p=>{const c=p.coords;sm.push([c.latitude,c.longitude,Math.max(c.accuracy,1)])},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  const tk=setInterval(()=>{const r=T-Math.floor((Date.now()-t0)/1000);b.textContent=`Parado… ${r}s`;if(r>0)return;clearInterval(tk);navigator.geolocation.clearWatch(id);mBusy=false;b.textContent='Ponto onde estou';
+   let u=sm.length?sm:[[fix.lat,fix.lng,fix.acc]];const best=Math.min(...u.map(x=>x[2]));u=u.filter(x=>x[2]<=best*1.5);let W=0,la=0,lo=0;u.forEach(x=>{const w=1/(x[2]*x[2]);W+=w;la+=x[0]*w;lo+=x[1]*w});mp.push([la/W,lo/W]);mmDraw();
+   $('#mmMsg').textContent=`Ponto marcado com ${u.length} leituras do GPS (precisão de uns ${fmt(Math.max(1,best/Math.sqrt(u.length)),0)} m).`},250)};
+ $('#mmSave').onclick=()=>{if(mp.length<3){$('#mmMsg').textContent='Marque pelo menos 3 pontos para salvar a área.';return}setO(mp[0]);
+  S.zones.push({id:'z'+Date.now(),name:'Área '+(S.zones.length+1),plantas:'',uso:'grama',em:'spauto',bc:'fixo',sb:'pe',irr:true,pz:pz0(),pts:mp.map(q=>toM(q[0],q[1]))});
+  mp=[];commit();showZ();$('#mm').hidden=true;document.body.style.overflow='';$('#zones').scrollIntoView({behavior:'smooth'});xm('Área salva no projeto “'+S.name+'”. Escolha abaixo o uso, as plantas e a irrigação.')};
  window._scrUp=()=>Math.round((((360-(map.getBearing?map.getBearing():0))%180)+180)%180);
  let bt=0;map.on('rotate',()=>{clearTimeout(bt);bt=setTimeout(()=>{S.bearing=Math.round(map.getBearing());save()},400)});
  if(S.bearing&&map.setBearing)map.setBearing(S.bearing);
